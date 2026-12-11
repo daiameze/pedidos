@@ -524,27 +524,34 @@ function initCloud(){
     else{
       firebase.initializeApp(window.FIREBASE_CONFIG);
       const fs=firebase.firestore();
-      try{fs.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
+      // Conexión más tolerante: long-polling en vez de streaming (funciona mejor con Chrome viejo, hotspots y redes con filtros).
+      try{fs.settings({experimentalForceLongPolling:true,merge:true})}catch(e){}
+      // Sin caché persistente en el navegador: era la causa probable de quedarse "sin conexión" hasta borrar datos del sitio.
       window.__fs=fs;p=Promise.resolve(fs);
     }
   }catch(e){p=Promise.resolve(null)}
   p.then(db=>{
     if(!db){setSync('local');return}
     ref=db.doc('pos/state');ordCol=db.collection('orders');cntRef=db.doc('pos/counter');
-    const t=setTimeout(()=>{if(sync==='wait')setSync('offline')},10000);
-    ref.onSnapshot(snap=>{
+    const fail=e=>{setSync('offline');const el=document.getElementById('sync');if(el)el.textContent=SYNC_TXT.offline+(e&&e.code?' ('+e.code+')':'');try{console.warn('Firestore',e&&e.code,e&&e.message)}catch(x){}};
+    const kick=()=>{try{if(window.__fs){window.__fs.disableNetwork().then(()=>window.__fs.enableNetwork()).catch(()=>{})}}catch(x){}};
+    let t=setTimeout(()=>{if(sync==='wait'){setSync('offline');kick()}},12000);
+    window.addEventListener('online',kick);
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&sync!=='ok'&&sync!=='saving')kick()});
+    setInterval(()=>{if(sync==='offline')kick()},20000);
+    ref.onSnapshot({includeMetadataChanges:true},snap=>{
       if(!snap.metadata.fromCache){clearTimeout(t);if(sync==='wait'||sync==='offline')setSync('ok')}
       onRemote(snap);
-    },()=>{clearTimeout(t);setSync('offline')});
+    },fail);
     const pend=loadOrdLocal();let up=false;
     ordCol.onSnapshot(snap=>{
       ORD=snap.docs.map(d=>clone(d.data())).sort(byN);
       if(!snap.metadata.fromCache&&!up){up=true;pend.forEach(o=>{if(!ORD.some(x=>x.id===o.id)){ORD.push(o);ordCol.doc(o.id).set(o).catch(()=>{})}});ORD.sort(byN);try{localStorage.removeItem(LSO)}catch(e){}}
       recompute();pendCheck();expireCheck();softRender();autoPrintCheck();
-    },()=>{});
-    cntRef.onSnapshot(sn=>{CNT=sn.exists?clone(sn.data()):null;softRender()},()=>{});
+    },fail);
+    cntRef.onSnapshot(sn=>{CNT=sn.exists?clone(sn.data()):null;softRender()},fail);
     drCol=db.collection('drafts');
-    drCol.onSnapshot(sn=>{DR=sn.docs.map(d=>clone(d.data()));softRender()},()=>{});
+    drCol.onSnapshot(sn=>{DR=sn.docs.map(d=>clone(d.data()));softRender()},fail);
   },()=>setSync('local'));
 }
 
