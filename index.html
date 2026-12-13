@@ -3,6 +3,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0B0B0C">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Dary's Burg Pedidos</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1178,6 +1183,74 @@ function aiAddLine(p,sel,qty,note,editKey,chk){
 /* local understanding (no AI): simple phrases */
 const NUMW={un:1,una:1,uno:1,dos:2,do:2,tres:3,tre:3,cuatro:4,cinco:5,seis:6,sei:6,siete:7,ocho:8,nueve:9,diez:10};
 const FILL='hola buenas buena buenos dia tarde noche quiero quisiera dame regalame regala me un una uno por favor gracias para mi pedir pedido y e con de el la lo le los la mas tambien necesito ponme pon que va van ser es seria sea ahi ya pues entonces todo si no dale listo ok correcto normal asi'.split(' ');
+/* ---- vocabulario ampliado (v15) ---- */
+const VOC_FILL='oiga mire vea venga porfa porfavor favor senor senora joven profe jefe reina amigo hermano hermana parce parcero mijo mija llave merce hagale hagame regala regaleme colabora colaboreme da deme das vende vendame pone pongame trae traigame prepara preparame voy a querer pedir gustaria necesitaria antojo eh ehh mm este bueno rapidito rapido perfecto okay claro ademas aparte tipo como unos unas algo pa pal ahi nomas ya mismo toda salsa cebolla o sea gracias buenos pues porcion racion orden plato completo full ey hey ei aja uy ay ah eso listo dale mil'.split(' ');
+const FILLX=new Set(FILL.concat(VOC_FILL).map(nrm));
+const VOC_NUM={once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20,par:2,pareja:2,docena:12,sinco:5,cingo:5,zinco:5,ciete:7,nuebe:9,dies:10,cuadro:4};
+Object.keys(VOC_NUM).forEach(k=>{NUMW[nrm(k)]=VOC_NUM[k]});
+const VOC_SP={hamburguesa:['hamburgesa','amburguesa','hamburgueza','hamburgues','berger','berguer','hamburguesona'],triple:['tripe','trible','tripel','la triple'],perro:['perrito caliente','jotdog','perra','berro'],shawarma:['shawerma','shaverma','shaorma','chaorma','chawarma','shuarma','shawarmita','chavarma','charma','sarma','sahuarma'],combo:['kombo','combinacion','el combo'],papasfritas:['papa fria','papa frito','papa sola','papa a la francesa','francesa','papa francesa','combinacione']};
+const VOC_SI={'dary burger':['dary','dari','dairy','daddy','dari burger','la dary','la dari','dairy burger','daddy burger','dali burger','dary berger','dary burguer','darie burger'],'3d burger':['3d','tres d','tres de burger','la tres d','tridi','tri di','3 de burger'],'duo burger':['duo','dio burger','du burger','duo burguer'],'mega burger':['megaburger','mega burguer','mega berger','meca burger','mega hamburguesa'],'super perro':['superperro','perro super','supper perro','suber perro'],'mega perro':['megaperro','perro mega','el mega perro','meca perro'],'chori papa':['choripapa','chorizo con papa','chorizo y papa','chorizo papa','cori papa','chory papa','choli papa','chorri papa'],'salchi papa':['salchipapa','salchicha con papa','salchicha y papa','salsi papa','sal chi papa','salchi pa','salchipa','salchicha papa'],'salchi chori':['salchichori','salchicha chorizo','salchicha con chorizo','salchi y chori','salsi chori','salchi cori'],'papa loca':['papaloca','la papa loca','la loca','papa coca','papa roca','papa boca','papa toca'],'hamburguesa mixta':['mista','mixa','carne y pollo','de carne y pollo'],'hamburguesa de pollo':['poyo','la de pollo'],'hamburguesa de carne':['la de carne','hamburguesa carne'],'hamburguesa doble':['la doble','de doble carne','dople','double']};
+const VOC_SM={'sin cebolla':['nada de cebolla','no cebolla','no le ponga cebolla','quitele la cebolla','que no lleve cebolla','sin ceboya','sin sebolla','sin cevolla','sin cebolle'],'cebolla grille':['cebolla grillada','cebolla asada','cebolla a la plancha','cebolla caramelizada','cebolla salteada','grille','grile','grillet','crille','grilla'],'solo roja':['solo la roja','solo salsa roja','solo salsa de tomate','solo la de tomate','solo ketchup','solo catsup','solo catchup','solo kechup','solo cachup','solo quetchup'],'solo tartara':['solo la tartara','solo salsa tartara','solo la blanca','solo salsa blanca','solo tartar','solo tartaro'],'sin salsa':['nada de salsa','sin ninguna salsa','sin las salsa','sin salza'],'con papa':['con papita','con porcion de papa','acompanado de papa','con acompanamiento','con francesa','com papa','con pa','con pas','compapas','con paps'],'sola':['solita','solito','sin acompanamiento','solamente'],'sin tomate':['nada de tomate','sin tomat'],'sin lechuga':['nada de lechuga','sin lechuguita','sin lechuca','sin lechuka'],'sin queso':['nada de queso','sin quesito','sin el queso','sin quezo'],'sin papa ripio':['sin ripio','sin papa en ripio','sin papita ripio','sin ripeo','sin rispio','sin ripo'],'sin queso rallado':['sin rallado','sin el rallado','sin queso raspado','sin raspado','sin queso ralla o'],'queso tajado':['tajada de queso','una tajada de queso','queso extra','extra de queso','mas queso','adicional de queso','con queso tajado']};
+const VOC_COCA=['la coca','la negra','coke','cola','coca personal','koka kola','coca kola','cocala'],VOC_AGUA=['aguita','una agua','botella de agua','agua en botella','agua sin gas'];
+const VOC_AMB=[['mega','¿Quieres la Mega Burger o el Mega perro?',5],['chori','¿Chori perro, chori papa o salchi chori?',5],['salchi','¿Salchi papa o salchi chori?',5],['grande','¿El Super perro o el Mega perro?',5],['especial','¿Shawarma especial o una hamburguesa triple: Dary, 3D, Duo o Mega?',5],['sencillo','¿Perro sencillo, hamburguesa de carne o shawarma normal?',5],['papa','¿Papas fritas o una combinación: salchi papa, chori papa o papas locas?',3],['raspa','¿Con papas, sin papa ripio o sin queso rallado?',5],['gaseosa','¿Coca-Cola personal o agua personal?',4],['bebida','¿Coca-Cola personal o agua personal?',4],['tomar','¿Coca-Cola personal o agua personal?',5],['refresco','¿Coca-Cola personal o agua personal?',4],['soda','¿Coca-Cola personal o agua personal?',4],['jugo','Por ahora tengo Coca-Cola personal y agua personal. ¿Cuál quieres?',4],['cerveza','Por ahora tengo Coca-Cola personal y agua personal. ¿Cuál quieres?',4],['pizza','Aquí tenemos hamburguesas, perros, shawarma y papas. ¿Qué te provoca?',5]];
+function vocMerge(SP,SI,SM){
+  const add=(T,S)=>Object.keys(S).forEach(k=>{T[k]=(T[k]||[]).concat(S[k])});add(SP,VOC_SP);add(SI,VOC_SI);add(SM,VOC_SM);
+  const H={shawarma:['shawarma','shaurma','sawarma','sharma','shawerma','shaverma','shaorma','chaorma','chawarma','shuarma','chavarma','charma','sarma','sahuarma'],hamburguesa:['hamburguesa','hamburgesa','amburguesa','hamburgueza','burger','burguer','berger'],perro:['perro','perrito','perro caliente','perrito caliente','hot dog','perra','berro']};
+  [['shawarma','shawarma normal',['normal','sencillo','simple','comun','cencillo','sensillo']],['shawarma','shawarma especial',['especial','espesial']],['hamburguesa','hamburguesa de carne',['de carne','sencilla','normal','simple','de res','cencilla','sensilla']],['hamburguesa','hamburguesa de pollo',['de pollo','pollo','de pechuga']],['hamburguesa','hamburguesa doble',['doble','doble carne']],['hamburguesa','hamburguesa mixta',['mixta','mixto']],['perro','perro sencillo',['sencillo','normal','simple','basico','comun','cencillo','sensillo']],['perro','chori perro',['chori','chorizo','choriso','de chorizo','con chorizo','con chori','con choriso']],['perro','perro con tocineta',['con tocineta','tocineta','con tocino','con bacon','con beicon','con tocinete','con tosineta']]].forEach(r=>{const k=nrm(r[1]);H[r[0]].forEach(h=>r[2].forEach(s=>{(SI[k]=SI[k]||[]).push(h+' '+s)}))});
+}
+function vocFix(t){
+  const N='(un|una|uno|dos|tre|cuatro|cinco|sei|siete|ocho|nueve|die|par|\\d+)';
+  t=t.replace(new RegExp('\\b'+N+' pero\\b','g'),'$1 perro').replace(/\bpero (sencillo|caliente|normal|simple|con tocineta|con tocino|chori)/g,'perro $1');
+  t=t.replace(/\b(si no|sino) (cebolla|salsa|tomate|lechuga|queso|papa|ripio|rallado)/g,'sin $2');
+  t=t.replace(new RegExp('\\b'+N+' (foca|boca|roca|toca|cuca)\\b','g'),'$1 coca').replace(/\b(la|una) (foca|boca|roca|toca|cuca)\b/g,'$1 coca');
+  t=t.replace(/\b(media|medio) docena( de)?\b/g,'6').replace(/\b(par|pareja|docena) de\b/g,'$1');
+  t=t.replace(/\b(hambre|ambur|hambur|hamburg) ?(guesa|gesa)\b/g,'hamburguesa').replace(/\b(sha|cha|sa) ?(huarma|uarma|warma|varma|orma)\b/g,'shawarma');
+  t=t.replace(/\bespeciale\b/g,'especial').replace(/\bnormale\b/g,'normal');
+  t=t.replace(/\bsolo (?:con |la |con la |de la )?(?:salsa )?(?:de )?(roja|tomate|ketchup|catsup|catchup|kechup|cachup|quetchup)\b/g,'solo roja').replace(/\bsolo (?:con |la |con la |de la )?(?:salsa )?(tartara|tartar|tartaro|blanca)\b/g,'solo tartara');
+  t=t.replace(new RegExp('\\b'+N+' (?:de )?papa(?! (?:frita|fria|frito|loca|sola|francesa|ripio))\\b','g'),'$1 papa frita');
+  return t}
+function lev(a,b){const m=[];for(let i=0;i<=a.length;i++)m[i]=[i];for(let j=1;j<=b.length;j++)m[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return m[a.length][b.length]}
+function aiYN(text){const w=nrm(text).split(' ');if(w.indexOf('no')>=0)return 'n';return w.some(x=>['si','dale','eso','correcto','exacto','claro','ok','okay','listo','asi','yes'].indexOf(x)>=0)?'y':null}
+function aiAsk(text){
+  const toks=vocFix(nrm(text)).split(' ');
+  for(const a of VOC_AMB){if(toks.length<=a[2]&&toks.indexOf(nrm(a[0]))>=0)return a[1]}
+  const idx=aiIdx(),V={};idx.items.concat(idx.mods).forEach(e=>e.al.forEach(a=>a.split(' ').forEach(w=>{if(w.length>=4)V[w]=1})));
+  const known=x=>V[x]||FILLX.has(x)||NUMW[x]||/^\d+$/.test(x)||x.length<4;
+  const bad=toks.filter(x=>!known(x));if(!bad.length||bad.some(x=>x.length<5))return null;
+  const fix={};
+  for(const u of bad){const lim=u.length>=8?2:1;let best=null,bd=9,tie=false;Object.keys(V).forEach(w=>{const d=lev(u,w);if(d<bd){bd=d;best=w;tie=false}else if(d===bd)tie=true});if(!best||bd>lim||tie)return null;fix[u]=best}
+  ai.fuzzy={fixed:toks.map(x=>fix[x]||x).join(' ')};
+  return '¿Quisiste decir «'+Object.keys(fix).map(k=>fix[k]).join('» y «')+'»? Dime sí o no.';
+}
+function payMsg(k){return {efectivo:'Listo, pagas en efectivo. Avisa a un empleado para pagar.',nequi:'Escanea el código de Nequi y muestra el comprobante a un empleado autorizado.',bancolombia:'Haz la transferencia a Bancolombia y muestra el comprobante a un empleado autorizado.',llaves:'Paga con la llave Bre-B que ves en pantalla y muestra el comprobante a un empleado autorizado.',tarjeta:'Avisa a un empleado para pagar con tarjeta.'}[k]||''}
+function aiPayVoice(text){
+  const t=' '+nrm(text)+' ',has=r=>r.test(t);let tp=null,p=null;
+  if(has(/ (llevar|llevo|llevarlo|domicilio) /))tp='llevar';else if(has(/ (aqui|aca|mesa|local|sentado|sentada|comer) /))tp='mesa';
+  if(has(/ (efectivo|efectiv|efetivo|plata|cash|billete) /))p='efectivo';else if(has(/ (nequi|neki|necki|nequy|daviplata|davi plata) /))p='nequi';else if(has(/ (bancolombia|banco colombia|colombia|bancolombi) /))p='bancolombia';else if(has(/ (llave|llav|bre|breb|bree) /))p='llaves';else if(has(/ tarjeta /))p='tarjeta';
+  let m;
+  if(!tp&&!p){m='No te entendí. Dime si es para llevar o para acá, y si pagas en efectivo, Nequi, Bancolombia o con llave.'}
+  else{
+    if(tp){ai.type=tp;ai.typeSet=true}if(p)ai.payPref=p;
+    m=(tp?'Listo, '+(tp==='llevar'?'para llevar.':'para comer aquí.')+' ':'')+(p?payMsg(p):'');
+    if(!ai.typeSet)m+=' ¿Es para llevar o para comer aquí?';
+    if(!ai.payPref)m+=' ¿Y cómo pagas: efectivo, Nequi, Bancolombia o con llave?';
+    else if(ai.typeSet)m+=' Toca "Ver resumen" para confirmar.';
+    m=m.trim();
+  }
+  ai.msg=m;speak(m);render();
+}
+const VOC_FILL2='amor mor corazon cielo princesa mamita papito mami papi bro viejo mano socio compa vecino vecina doña dona don patron patrona jefa colega mi ella ellos ellas nosotros nosotras el en al del a las unos unas tambien tampoco nada mas solo solamente cosa cosas lo que es sea tan amable podria podrias puede puedes pudiera pueden quisiera queria quiero quieren queremos vamos va van voy sirva sirvame sirvanos mande mandeme manda mandame alisteme alistame alista cobreme cobre ponga pongan pongale ponerle echele echeme eche traiga traeme tráeme dar darme damelo deme denme denos nos le les se ella es era fue ser estar esta estoy hay tiene tienen tienes quedo quedar bien lindo linda rico rica buena bueno buenisimo excelente favorcito porfis porfa plis please ok okey vale claro cierto ajá aja mjm umm hmm ehh eee este esto eso esa ese aquel ahorita orita ahora luego despues primero segundo tercero ultimo ultima finalmente nomas no mas por fa pliss grande normalito pequeño pequena chico chica mediano mediana adicional adicionales adicion extra extras'.split(' ');
+VOC_FILL2.forEach(w=>FILLX.add(nrm(w)));
+// "no quiero cebolla" => "sin cebolla"
+const _vocFix0=vocFix;
+vocFix=function(t){
+  t=t.replace(/\bpara (mi|ella|el|ellos|ellas|nosotros|nosotras|mi (?:mama|papa|hijo|hija|esposa|esposo|novia|novio|amigo|amiga|hermano|hermana)|la (?:nina|senora|amiga)|el (?:nino|senor|amigo))\b/g,' ');
+  t=t.replace(/\b(?:no|nada)(?: (?:me|le|les|se|te))? (?:quiero|quiere|quieren|quisiera|ponga|pongas|pongan|ponerle|lleve|lleva|llevar|incluya|echele|eche|echen|agregue|agregues|mande|mandes|necesito|deseo|gusta|gustan)\s+(?:nada de |ni )?(?:la |el |las |los |una |un |ninguna )?(cebolla|tomate|lechuga|queso|salsas?|papas?|ripio|rallado|jamon|tocineta|vegetales|verduras?|ketchup|pina|huevo|carne|pollo)\b/g,'sin $1');
+  t=t.replace(/\b(?:sin|no) (?:me )?(?:ponga|pongas|pongan|lleve)?\s*(?:la |el |las |los )?(salsas?)\b/g,'sin $1');
+  t=t.replace(/\bsin (cebolla|tomate|lechuga|queso|salsas?|papas?|ripio|rallado|jamon|tocineta|vegetales|verduras?|ketchup|pina|huevo) (?:en|al|del|para|de) (?:el |la |los |las |un |una )?(perro|perros|hamburguesa|hamburguesas|shawarma|shawarmas)\b/g,'$2 sin $1');
+  return _vocFix0(t.replace(/\s+/g,' ').trim());
+};
+/* ---- fin vocabulario ---- */
 function aiIdx(){
   const items=[],typeG={};
   S.products.filter(p=>p.active).forEach(p=>{
@@ -1200,16 +1273,18 @@ function aiIdx(){
   const SP={hamburguesa:['hamburguesa','burger','hamburguesita'],triple:['triple','triple carne'],perro:['perro','perrito','hot dog','perro caliente'],shawarma:['shawarma','shaurma','sawarma','sharma'],combo:['combo'],papasfritas:['papa frita','papita','papita frita']};
   const SI={'hamburguesa de carne':['hamburguesa sencilla','hamburguesa normal','sencilla'],'hamburguesa de pollo':['hamburguesa pollo','pollo'],'hamburguesa mixta':['mixta'],'perro con tocineta':['perro tocineta'],'chori papa':['choripapa'],'salchi papa':['salchipapa'],'salchi chori':['salchichori'],'chori perro':['choriperro'],'papa loca':['papa loca']};
   const SM={'poco vegetale':['poca verdura','poquita verdura','poco vegetal','poca ensalada','pocas verdura'],'bueno vegetale':['buena verdura','harta verdura','mucha verdura','buen vegetal','harto vegetal','muchos vegetal'],'poca salsa':['poquita salsa','poca salsa','pocas salsa'],'con papa sin queso':['papa sin queso'],'sin jamon':['sin jamon'],'poca cebolla':['poquita cebolla','poca cebolla']};
-  items.forEach(it=>{if(!Object.keys(it.sel).length&&SP[it.p.id])SP[it.p.id].forEach(a=>it.al.push(nrm(a)));const x=SI[it.al[0]];if(x)x.forEach(a=>it.al.push(nrm(a)));if(!Object.keys(it.sel).length&&/coca/.test(it.al[0]))['coca','coca cola','cocacola','gaseosa'].forEach(a=>it.al.push(a));if(!Object.keys(it.sel).length&&/^agua/.test(it.al[0]))it.al.push('agua')});
+  vocMerge(SP,SI,SM);
+  items.forEach(it=>{if(!Object.keys(it.sel).length&&SP[it.p.id])SP[it.p.id].forEach(a=>it.al.push(nrm(a)));const x=SI[it.al[0]];if(x)x.forEach(a=>it.al.push(nrm(a)));if(!Object.keys(it.sel).length&&/coca/.test(it.al[0]))['coca','coca cola','cocacola','gaseosa'].forEach(a=>it.al.push(a));if(!Object.keys(it.sel).length&&/^agua/.test(it.al[0]))it.al.push('agua');if(!Object.keys(it.sel).length){if(/coca/.test(it.al[0]))VOC_COCA.forEach(a=>it.al.push(nrm(a)));if(/^agua/.test(it.al[0]))VOC_AGUA.forEach(a=>it.al.push(nrm(a)))}});
   Object.keys(mm).forEach(k=>{if(SM[k])SM[k].forEach(a=>{const na=nrm(a);if(na!==k){(mm[na]||(mm[na]={al:[na],cands:[]})).cands=(mm[na]?mm[na].cands:[]).concat(mm[k].cands)}})});
   return {items:items,mods:Object.keys(mm).map(k=>mm[k])};
 }
 function aiLocal(text){
-  const t=nrm(text);if(!t)return null;
+  const t=vocFix(nrm(text));if(!t)return null;
   const toks=t.split(' '),cover=toks.map(()=>false),idx=aiIdx(),found=[];
   function scan(list,kind){list.forEach(e=>e.al.forEach(a=>{const aw=a.split(' ');for(let i=0;i+aw.length<=toks.length;i++){let m=true;for(let j=0;j<aw.length;j++)if(toks[i+j]!==aw[j]){m=false;break}if(m)found.push({kind:kind,e:e,s:i,n:aw.length})}}))}
   scan(idx.items,'item');scan(idx.mods,'mod');
   found.sort((x,y)=>(y.n-x.n)||(x.s-y.s));
+  for(let i=found.length-1;i>=0;i--){const f=found[i];if(f.kind==='item'&&((f.n===1&&toks[f.s-1]==='con'&&found.some(g=>g.kind==='item'&&g.s<f.s-1))||(f.n<=2&&toks[f.s]==='con'&&found.some(g=>g.kind==='item'&&g.s<f.s))))found.splice(i,1)}
   const chosen=[];
   found.forEach(f=>{for(let j=f.s;j<f.s+f.n;j++)if(cover[j])return;for(let j=f.s;j<f.s+f.n;j++)cover[j]=true;chosen.push(f)});
   chosen.sort((x,y)=>x.s-y.s);
@@ -1222,8 +1297,9 @@ function aiLocal(text){
     }else{if(cur)cur.mods.push(f.e);else early.push(f.e)}
   });
   if(lines.length&&early.length)lines[0].mods=early.concat(lines[0].mods);
-  for(let i=0;i<toks.length;i++){if(!cover[i]&&!/^\d+$/.test(toks[i])&&!NUMW[toks[i]]&&FILL.indexOf(toks[i])<0)return {ok:false}}
-  return {ok:true,lines:lines,mods:lines.length?[]:early,hasTodo:toks.indexOf('todo')>=0,yes:toks.some(w=>['si','dale','listo','ok','correcto','normal','asi','todo'].indexOf(w)>=0),no:toks.indexOf('no')>=0};
+  const unk=[];for(let i=0;i<toks.length;i++){if(!cover[i]&&!/^\d+$/.test(toks[i])&&!NUMW[toks[i]]&&!FILLX.has(toks[i]))unk.push(toks[i])}
+  if(unk.length&&!lines.length&&!early.length)return {ok:false};
+  return {ok:true,unk:unk,lines:lines,mods:lines.length?[]:early,hasTodo:toks.indexOf('todo')>=0,yes:toks.some(w=>['si','dale','listo','ok','correcto','normal','asi','todo'].indexOf(w)>=0),no:toks.indexOf('no')>=0};
 }
 function aiSelWith(p,sel0,mods){
   const sel=Object.assign(selDefault(p),clone(sel0||{}));let all=true;
@@ -1312,21 +1388,26 @@ function aiNext(){
     if(un){ai.pend={t:'todo',k:un.k};msg=(un.qty>1?'¿Los '+un.qty+' '+un.title+' van':'¿El '+un.title+' va')+' con todo?'}
     else{ai.cart.forEach(l=>{if(l.chk===0)l.chk=1});if(!msg)msg=ai.cart.length?'Listo. ¿Algo más? Si ya está, toca "Confirmar pedido".':'Dime qué quieres pedir.'}
   }
+  if(ai.unkNote){msg=ai.unkNote+' '+msg;ai.unkNote=''}
   ai.msg=msg;speak(msg);
 }
 async function aiHandleText(text){
   text=String(text||'').trim();if(!text||ai.busy)return;
+  if(ai.step==='pay'){aiPayVoice(text);return}
+  if(ai.cart.length&&!ai.pend&&/\b(eso es todo|es todo|nada mas|ya esta|ya no mas|ver resumen|confirmar|confirmo|terminar|ya termine|listo ya|cerrar pedido)\b/.test(nrm(text))&&!/\b(perro|hamburguesa|shawarma|papa|coca|agua)\b/.test(nrm(text))){const b=document.querySelector('[data-a="ai-confirm"]');if(b){b.click();return}}
+  if(ai.fuzzy){const f=ai.fuzzy,y=aiYN(text);ai.fuzzy=null;if(y==='y'){return aiHandleText(f.fixed)}if(y==='n'){ai.say='Está bien, dime de nuevo qué quieres.';aiNext2();return}}
   ai.heard=text;ai.partial='';ai.text='';ai.busy=true;render();
   const ent={t:text.slice(0,120),ia:false};ai.log.push(ent);if(ai.log.length>20)ai.log.shift();
   let res=null;
-  try{const r=aiLocal(text);if(r&&r.ok)res=aiLocalApply(r)}catch(e){res=null}
+  try{const r=aiLocal(text);if(r&&r.ok){res=aiLocalApply(r);if(res===true&&r.unk&&r.unk.length)ai.unkNote='Anoté lo que entendí. No entendí: «'+r.unk.slice(0,4).join(' ')+'». Si faltó algo, dímelo de otra forma o tócalo en pantalla.'}}catch(e){res=null}
   if(res==='ask-change'){ai.busy=false;ai.say='¿Qué quieres cambiar o quitar?';aiNext2();return}
   if(res===false){ai.busy=false;aiNext();render();return}
   if(res!==true){
+    if(!aiSample){const q=aiAsk(text);if(q){ai.busy=false;ai.msg=q;speak(q);render();return}}
     ent.ia=true;
     try{await aiRemote(text)}catch(e){
       const c=e&&e.code;
-      ai.say=c==='empty'?'No te entendí bien. Intenta de nuevo o elige tocando los productos.':'En este momento el autoservicio por voz presenta una falla técnica. Puedes elegir tus productos tocando la pantalla o pedir ayuda a un empleado.';
+      ai.say=!aiSample?'No te entendí del todo. Dime solo el pedido, por ejemplo: un perro con tocineta sin cebolla. O elige tocando la pantalla.':c==='empty'?'No te entendí bien. Intenta de nuevo o elige tocando los productos.':'En este momento el autoservicio por voz presenta una falla técnica. Puedes elegir tus productos tocando la pantalla o pedir ayuda a un empleado.';
       ai.busy=false;ai.msg=ai.say;speak(ai.msg);ai.say='';render();return;
     }
   }
@@ -1334,6 +1415,21 @@ async function aiHandleText(text){
 }
 function aiNext2(){ai.msg=ai.say;speak(ai.say);ai.say='';render()}
 function aiFlush(){const t=aiBuf.trim();aiBuf='';clearTimeout(aiTimer);if(t)aiHandleText(t)}
+async function ensureMic(){
+  try{if(navigator.permissions&&navigator.permissions.query){const st=await navigator.permissions.query({name:'microphone'});if(st.state==='denied')return 'denied'}}catch(e){}
+  try{if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){const m=await navigator.mediaDevices.getUserMedia({audio:true});m.getTracks().forEach(t=>t.stop())}}catch(e){return (e&&(e.name==='NotAllowedError'||e.name==='SecurityError'))?'denied':'error'}
+  return 'ok';
+}
+function micHelp(){
+  if(document.getElementById('mic-help'))return;
+  const d=document.createElement('div');d.id='mic-help';
+  d.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:16px';
+  const bs='border:0;border-radius:10px;padding:12px 16px;font:600 16px sans-serif;margin-right:8px;cursor:pointer;';
+  d.innerHTML='<div style="background:#1b1b1b;color:#fff;max-width:440px;border-radius:14px;padding:20px;font:16px/1.45 sans-serif"><h3 style="margin:0 0 8px;font-size:20px">Activa el micrófono</h3><p style="margin:0 0 8px">Este navegador tiene bloqueado el micrófono para esta página. Para activarlo:</p><ol style="margin:0 0 14px 18px;padding:0"><li>Toca el ícono que está a la izquierda de la dirección (arriba).</li><li>Toca <b>Permisos</b> o <b>Configuración del sitio</b>.</li><li>En <b>Micrófono</b> elige <b>Permitir</b>.</li><li>Toca <b>Reintentar</b>.</li></ol><button id="mic-help-retry" style="'+bs+'background:#e11d2e;color:#fff">Reintentar</button><button id="mic-help-ok" style="'+bs+'background:#333;color:#fff">Cerrar</button></div>';
+  document.body.appendChild(d);
+  document.getElementById('mic-help-ok').onclick=()=>d.remove();
+  document.getElementById('mic-help-retry').onclick=()=>{ensureMic().then(r=>{if(r==='ok')d.remove();else if(r==='error'){d.remove();toast('No encuentro un micrófono en este equipo.')}})};
+}
 function aiInitVoice(){
   aiSample=null;
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -1388,7 +1484,7 @@ function viewAutoBody(){
     const methods=['efectivo','tarjeta','nequi','bancolombia','llaves'].map(k=>'<button class="chip" data-a="ai-pay" data-v="'+k+'" aria-pressed="'+(ai.payPref===k)+'" style="min-height:60px;font-size:20px">'+PAY[k]+'</button>').join('');
     return '<section class="section"><h1 class="h">¿Cómo vas a pagar?</h1><div class="cols"><div class="card">'+aiCartHtml(true)+'<div class="tk-total" style="margin-top:12px"><span>Total</span><strong class="num">'+money(aiTotal())+'</strong></div></div>'
       +'<div style="display:grid;gap:14px;align-content:start"><div class="chips" role="group" aria-label="Forma de pago" style="margin:0">'+methods+'</div>'
-      +payInfo(ai.payPref)+'<p class="ai-say" style="font-size:20px">Cuando termines, comunícale al empleado tu forma de pago.</p>'
+      +payInfo(ai.payPref)+'<p class="ai-say" style="font-size:20px">'+esc(ai.msg||'')+'</p>'+(aiDict?'<button class="btn ai-mic '+(ai.listening?'on':'btn-primary')+'" data-a="ai-mic">'+(ai.listening?'Escuchando… toca para terminar':'🎤 Toca y habla')+'</button>':'')
       +'<div class="seg" role="group" aria-label="Tipo de pedido"><button data-a="ai-type" data-v="mesa" aria-pressed="'+(ai.type==='mesa')+'">En mesa</button><button data-a="ai-type" data-v="llevar" aria-pressed="'+(ai.type==='llevar')+'">Para llevar</button></div>'
       +'<label class="field"><span>Ubicación</span><input id="ai-spot" type="text" data-f="ai-spot" value="'+esc(ai.spot)+'" placeholder="Ej: mesa 7 o banca del lago" autocomplete="off"></label>'
       +'<div style="display:flex;gap:10px"><button class="btn btn-ghost" data-a="ai-back">Volver</button><button class="btn btn-primary" data-a="ai-summary" style="flex:1;min-height:64px;font-size:21px"'+(ai.payPref?'':' disabled')+'>Ver resumen</button></div></div></div></section>';
@@ -1655,7 +1751,7 @@ document.addEventListener('click',e=>{
     case 'ai-mic':{
       if(!aiDict)break;
       if(aiDict.active()){aiDict.stop().catch(()=>{});break}
-      try{aiDict.start().catch(err=>{const c=err&&err.code;toast(c==='not_granted'?'Permiso de micrófono denegado. Escribe o toca los productos.':c==='rate_limited'?'En este momento el autoservicio por voz presenta una falla técnica. Elige tocando la pantalla.':'No pude activar el micrófono.')})}catch(err){}
+      ensureMic().then(r=>{if(r==='denied'){micHelp();return}try{aiDict.start().catch(err=>{const c=err&&err.code;if(c==='not_granted'){micHelp();return}toast('No pude activar el micrófono. Elige tocando la pantalla.')})}catch(err){}});
       break}
     case 'ai-send':aiHandleText(ai.text);break;
     case 'ai-mute':ai.mute=!ai.mute;if(ai.mute){try{speechSynthesis.cancel()}catch(e){}}render();break;
@@ -1670,10 +1766,10 @@ document.addEventListener('click',e=>{
       render();break}
     case 'ai-inc':{const l=ai.cart.find(x=>x.k===el.dataset.k);if(l){if(capU(l.uses,remaining()).n<1){toast('Sin existencias')}else{l.qty++;aiNext();render()}}break}
     case 'ai-dec':{const l=ai.cart.find(x=>x.k===el.dataset.k);if(l){l.qty--;if(l.qty<=0)ai.cart=ai.cart.filter(x=>x!==l);aiNext();render()}break}
-    case 'ai-confirm':if(ai.cart.length&&!ai.pend){ai.step='pay';render()}break;
+    case 'ai-confirm':if(ai.cart.length&&!ai.pend){ai.step='pay';ai.msg='¿Es para llevar o para comer aquí? ¿Y pagas en efectivo, Nequi, Bancolombia o con llave?';speak(ai.msg);render()}break;
     case 'ai-back':ai.step='order';render();break;
-    case 'ai-pay':ai.payPref=v;render();break;
-    case 'ai-type':ai.type=v;render();break;
+    case 'ai-pay':ai.payPref=v;ai.msg=payMsg(v);speak(ai.msg);render();break;
+    case 'ai-type':ai.type=v;ai.typeSet=true;render();break;
     case 'ai-submit':aiSubmit();break;
     case 'to-ticket':ui.tab='ticket';render();window.scrollTo(0,0);break;
     case 'close-day':ui.confirm={k:'close'};render();break;
@@ -1757,6 +1853,17 @@ document.addEventListener('keydown',e=>{
 });
 
 aiInitVoice();
+/* ---- modo kiosco (v16) ---- */
+(function(){
+  const kiosk=()=>locked;
+  function fs(){try{if(kiosk()&&!document.fullscreenElement&&document.documentElement.requestFullscreen){const p=document.documentElement.requestFullscreen({navigationUI:'hide'});if(p&&p.catch)p.catch(()=>{})}}catch(e){}}
+  document.addEventListener('pointerdown',fs,true);
+  document.addEventListener('keydown',e=>{if(kiosk()&&(e.key==='F5'||(e.ctrlKey&&['w','t','n','l','r'].indexOf(e.key.toLowerCase())>=0)||(e.altKey&&e.key==='ArrowLeft'))){e.preventDefault()}},true);
+  try{history.pushState({k:1},'',location.href);window.addEventListener('popstate',()=>{if(kiosk()){try{history.pushState({k:1},'',location.href)}catch(e){}}})}catch(e){}
+  window.addEventListener('beforeunload',e=>{if(kiosk()){e.preventDefault();e.returnValue=''}});
+  document.addEventListener('contextmenu',e=>{if(kiosk())e.preventDefault()});
+})();
+let micAsked=false;document.addEventListener('click',()=>{if(micAsked||!aiDict)return;micAsked=true;ensureMic().then(r=>{if(r==='denied')micHelp()})});
 if(locked){ui.tab='auto';ai.mode='cliente';if(ai.step==='mode')ai.step='start'}
 render();
 initCloud();
