@@ -1298,7 +1298,7 @@ function aiLocal(text){
   });
   if(lines.length&&early.length)lines[0].mods=early.concat(lines[0].mods);
   const unk=[];for(let i=0;i<toks.length;i++){if(!cover[i]&&!/^\d+$/.test(toks[i])&&!NUMW[toks[i]]&&!FILLX.has(toks[i]))unk.push(toks[i])}
-  if(unk.length&&!lines.length&&!early.length)return {ok:false};
+  if(unk.length&&!lines.length&&!early.length)return {ok:false,unk:unk};
   return {ok:true,unk:unk,lines:lines,mods:lines.length?[]:early,hasTodo:toks.indexOf('todo')>=0,yes:toks.some(w=>['si','dale','listo','ok','correcto','normal','asi','todo'].indexOf(w)>=0),no:toks.indexOf('no')>=0};
 }
 function aiSelWith(p,sel0,mods){
@@ -1393,15 +1393,19 @@ function aiNext(){
 }
 async function aiHandleText(text){
   text=String(text||'').trim();if(!text||ai.busy)return;
+  if(ai.step==='info'){infoVoice(text);return}
   if(ai.step==='pay'){aiPayVoice(text);return}
+  if(ai.mode==='empleado'&&ai.step==='order'){const qm=nrm(text).match(/^(?:pedido rapido|rapido)\b\s*(.*)$/);if(qm){ai.quick=true;if(!(ai.name||'').trim())ai.name='Mostrador';if(!qm[1]){ai.msg='Pedido rápido. Dime el pedido.';speak(ai.msg);render();return}text=qm[1]}}
   if(ai.cart.length&&!ai.pend&&/\b(eso es todo|es todo|nada mas|ya esta|ya no mas|ver resumen|confirmar|confirmo|terminar|ya termine|listo ya|cerrar pedido)\b/.test(nrm(text))&&!/\b(perro|hamburguesa|shawarma|papa|coca|agua)\b/.test(nrm(text))){const b=document.querySelector('[data-a="ai-confirm"]');if(b){b.click();return}}
   if(ai.fuzzy){const f=ai.fuzzy,y=aiYN(text);ai.fuzzy=null;if(y==='y'){return aiHandleText(f.fixed)}if(y==='n'){ai.say='Está bien, dime de nuevo qué quieres.';aiNext2();return}}
   ai.heard=text;ai.partial='';ai.text='';ai.busy=true;render();
   const ent={t:text.slice(0,120),ia:false};ai.log.push(ent);if(ai.log.length>20)ai.log.shift();
   let res=null;
-  try{const r=aiLocal(text);if(r&&r.ok){res=aiLocalApply(r);if(res===true&&r.unk&&r.unk.length)ai.unkNote='Anoté lo que entendí. No entendí: «'+r.unk.slice(0,4).join(' ')+'». Si faltó algo, dímelo de otra forma o tócalo en pantalla.'}}catch(e){res=null}
+  let rr=null;
+  try{const r=aiLocal(text);rr=r;if(r&&r.ok){res=aiLocalApply(r);if(res===true&&r.unk&&r.unk.length)ai.unkNote='Anoté lo que entendí. No entendí: «'+r.unk.slice(0,4).join(' ')+'». Si faltó algo, dímelo de otra forma o tócalo en pantalla.'}}catch(e){res=null}
   if(res==='ask-change'){ai.busy=false;ai.say='¿Qué quieres cambiar o quitar?';aiNext2();return}
   if(res===false){ai.busy=false;aiNext();render();return}
+  if(res!==true)unkLog(rr&&rr.unk||[],text);else if(rr&&rr.unk&&rr.unk.length)unkLog(rr.unk,text);
   if(res!==true){
     if(!aiSample){const q=aiAsk(text);if(q){ai.busy=false;ai.msg=q;speak(q);render();return}}
     ent.ia=true;
@@ -1411,7 +1415,12 @@ async function aiHandleText(text){
       ai.busy=false;ai.msg=ai.say;speak(ai.msg);ai.say='';render();return;
     }
   }
-  ai.busy=false;aiNext();render();
+  ai.busy=false;
+  if(ai.quick){ai.cart.forEach(l=>{if(l.chk===0)l.chk=1})}
+  const hadUnk=!!ai.unkNote;
+  aiNext();
+  if(ai.quick&&!hadUnk&&!ai.pend&&ai.cart.length){ai.quick=false;ai.payPref=ai.payPref||'por definir';ai.msg='Pedido rápido enviado.';render();aiSubmit();return}
+  render();
 }
 function aiNext2(){ai.msg=ai.say;speak(ai.say);ai.say='';render()}
 function aiFlush(){const t=aiBuf.trim();aiBuf='';clearTimeout(aiTimer);if(t)aiHandleText(t)}
@@ -1474,8 +1483,9 @@ function aiCartHtml(ro){
 }
 function viewAutoBody(){
   const s=ai.step;
-  if(s==='mode')return '<section class="ai-hero"><h1>Autoservicio</h1><p class="sub" style="margin:0">¿Quién va a hacer el pedido?</p><div style="display:flex;gap:16px;flex-wrap:wrap;justify-content:center"><button class="btn btn-primary ai-big" data-a="ai-mode" data-v="cliente">Cliente</button><button class="btn btn-ghost ai-big" data-a="ai-mode" data-v="empleado">Empleado</button></div></section>';
-  if(s==='start')return '<section class="ai-hero"><h1>¿Qué vas a pedir hoy?</h1><p class="sub" style="margin:0">Háblale a nuestro asistente o elige tocando los productos.</p><button class="btn btn-primary ai-big" data-a="ai-start">Iniciar pedido</button></section>';
+  if(s==='mode')return '<section class="ai-hero"><h1>Autoservicio</h1><p class="sub" style="margin:0">¿Quién va a hacer el pedido?</p><div style="display:flex;gap:16px;flex-wrap:wrap;justify-content:center"><button class="btn btn-primary ai-big" data-a="ai-mode" data-v="cliente">Cliente</button><button class="btn btn-ghost ai-big" data-a="ai-mode" data-v="empleado">Empleado</button><button class="btn btn-ghost ai-big" data-a="ai-info">Información</button></div></section>';
+  if(s==='info')return infoView();
+  if(s==='start')return '<section class="ai-hero"><h1>¿Qué vas a pedir hoy?</h1><p class="sub" style="margin:0">Háblale a nuestro asistente o elige tocando los productos.</p><button class="btn btn-primary ai-big" data-a="ai-start">Iniciar pedido</button>'+(ai.mode==='empleado'?'<button class="btn btn-ghost ai-big" data-a="ai-quick">⚡ Pedido rápido</button>':'')+'</section>';
   if(s==='who')return '<section class="section" style="max-width:560px;margin:0 auto"><h1 class="h">Antes de empezar</h1><p class="sub">Así guardamos tu pedido si te distraes y te avisamos cuando esté listo.</p><div class="card" style="display:grid;gap:14px">'
     +'<label class="field"><span>'+(ai.mode==='empleado'?'Nombre del cliente':'Tu nombre')+'</span><input id="ai-name" type="text" data-f="ai-name" value="'+esc(ai.name)+'" autocomplete="off"></label>'
     +'<label class="field"><span>'+(ai.mode==='empleado'?'Celular (opcional)':'Tu celular')+'</span><input id="ai-phone" type="tel" inputmode="tel" data-f="ai-phone" value="'+esc(ai.phone)+'" placeholder="300…" autocomplete="off"></label>'
@@ -1698,6 +1708,7 @@ document.addEventListener('click',e=>{
     case 'pin-ok':{
       const pv=(document.getElementById('pin-input')||{}).value||'';
       hashPin(pv).then(h=>{
+        if(devMatch(h)){ui.modal=null;render();devOpen();return}
         if(ui.pinMode==='set'){if(pv.length<4){toast('El PIN debe tener al menos 4 números');return}S.pin=h;commit();ui.modal=null;setLocked(true);render();toast('PIN creado. Tablet bloqueada para clientes')}
         else if(ui.pinMode==='aimode'){if(!S.pin||h===S.pin||pv===S.pin){aiAuth=true;ui.modal=null;if(ui.pinTarget==='empleado')resetAi(false,'empleado');else resetAi(true,null);render()}else toast('PIN incorrecto')}
         else if(ui.pinMode==='admin'){if(!S.pinAdmin||h===S.pinAdmin||pv===S.pinAdmin){ui.modal=null;activateAdmin()}else toast('PIN incorrecto')}
@@ -1748,6 +1759,12 @@ document.addEventListener('click',e=>{
       if(d){ai.cart=rebuildLines(d.lines);ai.type=d.type||'mesa';ai.spot=d.spot||'';ai.note=d.note||'';ai.draftId=d.id;if(d.aiStat){ai.calls=d.aiStat.calls||0;ai.chars=d.aiStat.chars||0;ai.log=d.aiStat.log||[]}ai.msg='¡Hola de nuevo, '+fn+'! Encontré tu pedido guardado. Revísalo o sigue pidiendo.'}
       else{ai.cart=[];ai.msg='Hola '+fn+'. Dime qué quieres pedir. Por ejemplo: dos perros sencillos con papas y una hamburguesa doble sin cebolla.'}
       ai.step='order';speak(ai.msg);render();break}
+    case 'ai-info':ai.step='info';ai.info=ai.info||{};ai.infoRes=null;render();break;
+    case 'info-go':infoSearch();render();break;
+    case 'info-back':ai.step='mode';ai.info=null;ai.infoRes=null;render();break;
+    case 'ai-quick':{
+      ai.quick=true;ai.name='Mostrador';ai.phone='';ai.cart=[];ai.step='order';ai.msg='Pedido rápido. Dime el pedido, por ejemplo: perro sencillo con papas.';render();
+      const mb=document.querySelector('[data-a="ai-mic"]');if(mb)mb.click();break}
     case 'ai-mic':{
       if(!aiDict)break;
       if(aiDict.active()){aiDict.stop().catch(()=>{});break}
@@ -1863,6 +1880,220 @@ aiInitVoice();
   window.addEventListener('beforeunload',e=>{if(kiosk()){e.preventDefault();e.returnValue=''}});
   document.addEventListener('contextmenu',e=>{if(kiosk())e.preventDefault()});
 })();
+/* ---- palabras no entendidas (v17) ---- */
+const UNK_LS='darys-unk-v1';
+function unkClean(x){return String(x||'').replace(/\d{5,}/g,'#').replace(/\s+/g,' ').trim().slice(0,90)}
+function unkLog(words,phrase){
+  try{
+    words=(words||[]).map(w=>String(w).toLowerCase().replace(/[^a-z0-9ñ]/g,'').slice(0,30)).filter(w=>w.length>=2);
+    const ph=unkClean(phrase);
+    let L={};try{L=JSON.parse(localStorage.getItem(UNK_LS)||'{}')}catch(e){}
+    L.w=L.w||{};L.p=L.p||[];
+    words.forEach(w=>{L.w[w]=(L.w[w]||0)+1});
+    if(ph&&L.p.indexOf(ph)<0)L.p.push(ph);
+    L.p=L.p.slice(-150);
+    try{localStorage.setItem(UNK_LS,JSON.stringify(L))}catch(e){}
+    if(window.__fs&&window.firebase&&firebase.firestore&&firebase.firestore.FieldValue){
+      const FV=firebase.firestore.FieldValue,d={};
+      words.forEach(w=>{d['w_'+w]=FV.increment(1)});
+      if(ph)d.p=FV.arrayUnion(ph);
+      d.t=Date.now();
+      window.__fs.doc('pos/unk').set(d,{merge:true}).catch(()=>{});
+    }
+  }catch(e){}
+}
+async function unkRead(){
+  let W={},P=[];
+  try{const L=JSON.parse(localStorage.getItem(UNK_LS)||'{}');W=Object.assign({},L.w||{});P=(L.p||[]).slice()}catch(e){}
+  if(window.__fs){
+    try{
+      const sn=await window.__fs.doc('pos/unk').get();
+      if(sn.exists){const d=sn.data();W={};Object.keys(d).forEach(k=>{if(k.indexOf('w_')===0)W[k.slice(2)]=d[k]});P=Array.isArray(d.p)?d.p.slice():[]}
+    }catch(e){}
+  }
+  return {W:W,P:P};
+}
+function unkReport(r){
+  const ws=Object.keys(r.W).sort((a,b)=>r.W[b]-r.W[a]);
+  return 'PALABRAS NO ENTENDIDAS (veces):\n'+(ws.length?ws.map(w=>w+': '+r.W[w]).join('\n'):'(ninguna)')+'\n\nFRASES COMPLETAS:\n'+(r.P.length?r.P.map(p=>'- '+p).join('\n'):'(ninguna)');
+}
+function unkOpen(){
+  if(document.getElementById('unk-box'))return;
+  const box=document.createElement('div');box.id='unk-box';
+  box.style.cssText='position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;padding:16px';
+  const bs='border:0;border-radius:10px;padding:12px 14px;font:600 15px sans-serif;margin:6px 6px 0 0;cursor:pointer;';
+  box.innerHTML='<div style="background:#1b1b1b;color:#fff;max-width:640px;width:100%;max-height:92vh;overflow:auto;border-radius:14px;padding:18px;font:15px/1.4 sans-serif"><h3 style="margin:0 0 6px;font-size:20px">Palabras no entendidas</h3><p style="margin:0 0 8px;color:#bbb">Toca Copiar y mándale este texto a Claude para enseñarle esas palabras.</p><textarea id="unk-text" readonly style="width:100%;height:42vh;background:#111;color:#eee;border:1px solid #444;border-radius:8px;padding:8px;font:14px monospace;box-sizing:border-box"></textarea><div><button id="unk-copy" style="'+bs+'background:#E3131B;color:#fff">Copiar</button><button id="unk-refresh" style="'+bs+'background:#333;color:#fff">Actualizar</button><button id="unk-clear" style="'+bs+'background:#333;color:#fff">Borrar lista</button><button id="unk-close" style="'+bs+'background:#333;color:#fff">Cerrar</button></div></div>';
+  document.body.appendChild(box);
+  const ta=document.getElementById('unk-text');let armed=false;
+  const load=()=>unkRead().then(r=>{ta.value=unkReport(r)});
+  load();
+  document.getElementById('unk-close').onclick=()=>box.remove();
+  document.getElementById('unk-refresh').onclick=load;
+  document.getElementById('unk-copy').onclick=()=>{
+    const b=document.getElementById('unk-copy');
+    const ok=()=>{b.textContent='¡Copiado!';setTimeout(()=>{b.textContent='Copiar'},1500)};
+    try{navigator.clipboard.writeText(ta.value).then(ok,()=>{ta.select();document.execCommand('copy');ok()})}catch(e){ta.select();try{document.execCommand('copy')}catch(x){}ok()}
+  };
+  document.getElementById('unk-clear').onclick=()=>{
+    const b=document.getElementById('unk-clear');
+    if(!armed){armed=true;b.textContent='¿Seguro? Toca otra vez';setTimeout(()=>{armed=false;b.textContent='Borrar lista'},4000);return}
+    try{localStorage.removeItem(UNK_LS)}catch(e){}
+    const done=()=>{armed=false;b.textContent='Borrar lista';load()};
+    if(window.__fs){window.__fs.doc('pos/unk').delete().then(done,done)}else done();
+  };
+}
+(function(){
+  const btn=document.createElement('button');
+  btn.id='unk-btn';btn.textContent='📝 Palabras';
+  btn.style.cssText='position:fixed;left:10px;bottom:10px;z-index:9000;display:none;border:0;border-radius:999px;padding:10px 14px;background:#333;color:#fff;font:600 14px sans-serif;opacity:.85;cursor:pointer';
+  btn.onclick=unkOpen;document.body.appendChild(btn);
+  setInterval(()=>{btn.style.display=(adminOn&&!locked)?'block':'none'},1500);
+})();
+/* ---- fin palabras no entendidas ---- */
+/* ---- información de pedidos y pedido rápido (v18) ---- */
+function infoSearch(){
+  const i=ai.info||{},nm=nrm(i.name||''),num=String(i.num||'').replace(/\D/g,''),ph=String(i.phone||'').replace(/\D/g,'');
+  if(!nm&&!num&&!ph){ai.infoRes={err:'Escribe al menos el nombre o el número del pedido.'};return}
+  const list=ORD.filter(o=>{
+    if(num&&String(o.n)!==String(Number(num)))return false;
+    if(nm){const on=nrm(o.cname||'');if(!on||!(on.indexOf(nm)>=0||nm.indexOf(on)>=0))return false}
+    if(ph){const op=String(o.phone||'').replace(/\D/g,'');if(!op||op.slice(-7)!==ph.slice(-7))return false}
+    return true}).sort((a,b)=>b.t-a.t).slice(0,6);
+  ai.infoRes=list.length?{list:list}:{err:'No encontré ese pedido. Revisa el nombre y el número.'};
+}
+function infoVoice(text){
+  const t=nrm(text);let num='',name='',ph='';
+  const dm=t.match(/\d{7,}/);if(dm)ph=dm[0];
+  let m=t.match(/\b(?:pedido|numero|orden|n)\s*(?:numero|n)?\s*(\d{1,4}|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\b/);
+  if(m)num=/^\d+$/.test(m[1])?m[1]:String(NUMW[m[1]]);
+  m=t.match(/\b(?:de|a nombre de|nombre)\s+([a-zñ]+(?:\s+[a-zñ]+)?)(?:\s+(?:con|telefono|celular|numero)\b.*)?$/);
+  if(m)name=m[1].replace(/\b(pedido|numero)\b.*$/,'').trim();
+  if(!num&&!name&&!ph){unkLog([],text);ai.infoRes={err:'No entendí. Dime por ejemplo: pedido 4 de Carlos.'};speak('No entendí. Dime por ejemplo: pedido 4 de Carlos.');render();return}
+  ai.info={name:name?name.replace(/^./,c=>c.toUpperCase()):'',num:num,phone:ph};infoSearch();render();
+}
+function infoView(){
+  const i=ai.info||{},R=ai.infoRes;let res='';
+  if(R&&R.err)res='<p class="ai-say" style="font-size:20px">'+esc(R.err)+'</p>';
+  else if(R&&R.list)res=R.list.map(o=>{
+    const live=isLive(o),paid=o.pay&&o.pay!=='pendiente',stt=o.st==='pend'?'Por aceptar':o.st==='rej'?'Rechazado':o.st==='exp'?'Vencido':'Aceptado';
+    const ls=(o.lines||[]).map(l=>'<div>'+esc(l.qty+'x '+l.title+((l.subs||[]).length?' '+l.subs.join(' '):'')+((l.mods||[]).length?' ['+l.mods.join(', ')+']':'')+(l.note?' ('+l.note+')':''))+'</div>').join('');
+    return '<div class="card" style="margin:10px 0"><div class="o-meta"><b>'+(o.n?'Pedido #'+o.n:'Sin número aún')+' · '+esc(o.cname||'')+'</b> · '+stt+'</div>'+ls+'<div class="tk-total" style="margin:10px 0 0"><span>Total</span><strong class="num">'+money(o.total)+'</strong></div><div class="o-meta" style="font-size:18px"><b>'+(!live?'No cuenta como venta':paid?'Pagado ('+esc(PAY[o.pay]||o.pay)+')':'Debe: '+money(o.total))+'</b></div></div>'}).join('');
+  return '<section class="ai-hero"><h1>Información del pedido</h1><div style="display:grid;gap:10px;max-width:520px;width:100%;margin:0 auto"><input id="info-name" placeholder="Nombre" value="'+esc(i.name||'')+'" style="font-size:20px;padding:14px"><input id="info-num" inputmode="numeric" placeholder="Número de pedido" value="'+esc(i.num||'')+'" style="font-size:20px;padding:14px"><input id="info-phone" inputmode="numeric" placeholder="Celular (opcional)" value="'+esc(i.phone||'')+'" style="font-size:20px;padding:14px"><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-ghost" data-a="info-back">Volver</button>'+(aiDict?'<button class="btn ai-mic '+(ai.listening?'on':'btn-primary')+'" data-a="ai-mic">'+(ai.listening?'Escuchando…':'🎤 Decir pedido')+'</button>':'')+'<button class="btn btn-primary" data-a="info-go" style="flex:1;min-height:60px;font-size:20px">Buscar</button></div></div><div style="max-width:620px;width:100%;margin:10px auto">'+res+'</div></section>';
+}
+document.addEventListener('input',e=>{const id=e.target&&e.target.id;if(id&&id.indexOf('info-')===0){ai.info=ai.info||{};ai.info[id==='info-name'?'name':id==='info-num'?'num':'phone']=e.target.value}},true);
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target&&e.target.id&&e.target.id.indexOf('info-')===0){infoSearch();render()}},true);
+/* ---- fin información ---- */
+/* ---- licencia y modo desarrollador (v18) ---- */
+const DEV_H='h:51063c6750d80e5ad4d3a5282b880661c19376ec8f96587acb41743a6c88d79e',DAYMS=86400000,LIC_LS='darys-lic-v1';
+let LIC=null,licWarned=false,licDoc=null;
+try{LIC=JSON.parse(localStorage.getItem(LIC_LS)||'null')}catch(e){}
+function devMatch(h){return h===DEV_H||(LIC&&LIC.devH&&h===LIC.devH)}
+function licSaveLocal(){try{localStorage.setItem(LIC_LS,JSON.stringify(LIC))}catch(e){}}
+function licLeft(){return LIC?Math.ceil((LIC.until-Date.now())/DAYMS):null}
+function licNew(){const n=Date.now();return {start:n,until:n+30*DAYMS,pays:[],used:[],free:false,t:n}}
+function licPatch(p,del){
+  LIC=Object.assign(LIC||licNew(),p);(del||[]).forEach(k=>{delete LIC[k]});licSaveLocal();
+  if(licDoc&&window.firebase){
+    const d=Object.assign({},p);
+    (del||[]).forEach(k=>{d[k]=firebase.firestore.FieldValue.delete()});
+    licDoc.set(d,{merge:true}).catch(()=>{});
+  }
+  licCheck();
+}
+function licBoot(){
+  if(window.__fs){
+    licDoc=window.__fs.doc('pos/lic');
+    licDoc.onSnapshot(snap=>{
+      if(snap.exists){LIC=snap.data();licSaveLocal()}
+      else if(!snap.metadata.fromCache){LIC=LIC||licNew();licDoc.set(LIC,{merge:true}).catch(()=>{})}
+      licMarkUse();licCheck();
+    },()=>{licCheck()});
+  }else{if(!LIC){LIC=licNew();licSaveLocal()}licMarkUse();licCheck()}
+}
+function licMarkUse(){
+  try{
+    const k=todayKey();
+    if(!LIC)return;LIC.used=Array.isArray(LIC.used)?LIC.used:[];
+    if(LIC.used.indexOf(k)>=0)return;
+    LIC.used.push(k);licSaveLocal();
+    if(licDoc&&window.firebase)licDoc.set({used:firebase.firestore.FieldValue.arrayUnion(k)},{merge:true}).catch(()=>{});
+  }catch(e){}
+}
+function licEl(id,css){let e=document.getElementById(id);if(!e){e=document.createElement('div');e.id=id;e.style.cssText=css;document.body.appendChild(e)}return e}
+function licCheck(){
+  const blk=document.getElementById('lic-block');
+  if(!LIC||LIC.free){if(blk)blk.remove();return}
+  const left=licLeft();
+  if(left<=0){licShowBlock();return}
+  if(blk)blk.remove();
+  if(left<=5&&!licWarned){licWarned=true;licShowWarn(left)}
+}
+function licShowWarn(n){
+  const w=licEl('lic-warn','position:fixed;inset:0;z-index:99990;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:16px');
+  w.innerHTML='<div style="background:#1b1b1b;color:#fff;max-width:480px;width:100%;border-radius:16px;padding:22px;font:17px/1.45 sans-serif;text-align:center"><h2 style="margin:0 0 10px;font-size:24px">Recordatorio de pago</h2><p id="lw-t" style="margin:0 0 16px"></p><button id="lw-ok" style="border:0;border-radius:12px;padding:14px 22px;background:#E3131B;color:#fff;font:700 17px sans-serif;cursor:pointer">Entendido</button></div>';
+  document.getElementById('lw-t').textContent=(n===1?'Te queda 1 día':'Te quedan '+n+' días')+'. Acuérdate de pagar la mensualidad al propietario de la aplicación.';
+  document.getElementById('lw-ok').onclick=()=>w.remove();
+}
+function licShowBlock(){
+  if(document.getElementById('lic-block'))return;
+  const b=licEl('lic-block','position:fixed;inset:0;z-index:99995;background:#0b0b0c;display:flex;align-items:center;justify-content:center;padding:16px');
+  b.innerHTML='<div style="color:#fff;max-width:480px;width:100%;font:17px/1.45 sans-serif;text-align:center"><h1 style="margin:0 0 12px;font-size:28px">Mensualidad vencida</h1><p style="margin:0 0 18px;color:#ccc">Debes pagar la mensualidad al propietario de la aplicación para poder seguir usándola.</p><input id="lb-code" type="password" inputmode="numeric" autocomplete="off" placeholder="Código" style="width:100%;box-sizing:border-box;padding:14px;border-radius:12px;border:1px solid #444;background:#151515;color:#fff;font:20px sans-serif;text-align:center"><button id="lb-ok" style="margin-top:12px;width:100%;border:0;border-radius:12px;padding:14px;background:#E3131B;color:#fff;font:700 18px sans-serif;cursor:pointer">Activar</button><p id="lb-msg" style="min-height:24px;color:#ff8a8a"></p></div>';
+  const go=async()=>{
+    const v=(document.getElementById('lb-code').value||'').trim();if(!v)return;
+    const h=await hashPin(v);
+    if(devMatch(h)){document.getElementById('lb-code').value='';devOpen();return}
+    if(LIC&&LIC.rc&&h===LIC.rc){
+      const days=Number(LIC.rcd)||30,n=Date.now(),pays=(LIC.pays||[]).concat([{t:n,days:days,note:'código de reactivación'}]);
+      licPatch({until:Math.max(LIC.until||0,n)+days*DAYMS,pays:pays},['rc','rcd']);return}
+    document.getElementById('lb-msg').textContent='Código incorrecto';
+  };
+  document.getElementById('lb-ok').onclick=go;
+  document.getElementById('lb-code').addEventListener('keydown',e=>{if(e.key==='Enter')go()});
+}
+function devOpen(){
+  if(document.getElementById('dev-box'))return;
+  if(!LIC){LIC=licNew();licSaveLocal()}
+  const box=licEl('dev-box','position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.92);overflow:auto;padding:14px;display:flex;justify-content:center;align-items:flex-start');
+  const fmt=t=>new Date(t).toLocaleDateString('es-CO',{day:'2-digit',month:'short',year:'numeric'});
+  const bs='border:0;border-radius:10px;padding:12px 14px;font:600 15px sans-serif;margin:6px 6px 0 0;cursor:pointer;background:#333;color:#fff;';
+  let armed='';
+  const draw=()=>{
+    const left=licLeft(),used=(LIC.used||[]).slice().sort().reverse(),pays=(LIC.pays||[]).slice().reverse();
+    const st=LIC.free?'Cuenta propia (sin vencimiento)':left>0?'Al día · vence en '+left+' día'+(left===1?'':'s'):'VENCIDA';
+    box.innerHTML='';
+    const card=document.createElement('div');card.style.cssText='background:#1b1b1b;color:#fff;max-width:680px;width:100%;border-radius:14px;padding:18px;font:15px/1.45 sans-serif';
+    const put=(tag,txt,css)=>{const e=document.createElement(tag);e.textContent=txt;if(css)e.style.cssText=css;card.appendChild(e);return e};
+    put('h2','Modo desarrollador','margin:0 0 8px;font-size:22px');
+    put('div','Estado: '+st,'font-size:18px;font-weight:700;margin-bottom:6px');
+    put('div','Primer uso: '+fmt(LIC.start)+' · Días en uso: '+Math.floor((Date.now()-LIC.start)/DAYMS)+' · Días con actividad: '+used.length);
+    put('div','Vence: '+(LIC.until?fmt(LIC.until):'—'),'margin-bottom:10px');
+    const row=()=>{const r=document.createElement('div');r.style.cssText='margin:8px 0';card.appendChild(r);return r};
+    const btn=(r,txt,fn,bg)=>{const b=document.createElement('button');b.textContent=txt;b.style.cssText=bs+(bg?'background:'+bg+';':'');b.onclick=fn;r.appendChild(b);return b};
+    const inp=(r,ph,w)=>{const i=document.createElement('input');i.placeholder=ph;i.style.cssText='padding:11px;border-radius:8px;border:1px solid #444;background:#111;color:#fff;font:15px sans-serif;width:'+w+';margin:6px 6px 0 0;box-sizing:border-box';r.appendChild(i);return i};
+    let r=row();const note=inp(r,'Nota del pago (opcional)','60%');
+    btn(r,'Registrar pago (+30 días)',()=>{const n=Date.now();licPatch({until:Math.max(LIC.until||0,n)+30*DAYMS,pays:(LIC.pays||[]).concat([{t:n,days:30,note:note.value.trim().slice(0,60)}]),free:false});draw()},'#1f8f3a');
+    r=row();const dd=inp(r,'Días (+ o −)','90px');
+    btn(r,'Sumar días',()=>{const d=parseInt(dd.value,10);if(!d)return;licPatch({until:(LIC.until||Date.now())+d*DAYMS,pays:(LIC.pays||[]).concat([{t:Date.now(),days:d,note:'ajuste manual'}])});draw()});
+    btn(r,armed==='exp'?'¿Seguro? Toca otra vez':'Marcar NO pagado (vencer ahora)',()=>{if(armed!=='exp'){armed='exp';draw();return}armed='';licPatch({until:Date.now()-1000,free:false});draw()},'#a33');
+    r=row();
+    btn(r,LIC.free?'Quitar "cuenta propia"':'Marcar "cuenta propia" (sin vencimiento)',()=>{licPatch({free:!LIC.free});draw()});
+    r=row();const rcd=inp(r,'Días del código','110px');rcd.value='30';
+    btn(r,'Generar código de reactivación',async()=>{const a=new Uint32Array(1);crypto.getRandomValues(a);const code=String(100000+a[0]%900000);licPatch({rc:await hashPin(code),rcd:Math.max(1,parseInt(rcd.value,10)||30)});draw();const m=document.getElementById('dev-code');m.textContent='Código: '+code+'  (dáselo al cliente; sirve una sola vez)'});
+    const m=put('div','','font:700 20px monospace;color:#ffd24d;margin:6px 0');m.id='dev-code';
+    if(LIC.rc)put('div','Hay un código de reactivación pendiente de usar.','color:#bbb;font-size:13px');
+    r=row();const nc=inp(r,'Nuevo código de desarrollador','60%');
+    btn(r,'Cambiar mi código',async()=>{const v=nc.value.replace(/\D/g,'');if(v.length<5){nc.value='';nc.placeholder='Mínimo 5 números';return}licPatch({devH:await hashPin(v)});nc.value='';nc.placeholder='Código cambiado'});
+    put('h3','Pagos registrados','margin:14px 0 4px;font-size:17px');
+    put('div',pays.length?pays.map(p=>fmt(p.t)+' · '+(p.days>0?'+':'')+p.days+' días'+(p.note?' · '+p.note:'')).join('\n'):'(ninguno)','white-space:pre-wrap;color:#ccc');
+    put('h3','Días con actividad (últimos 30)','margin:14px 0 4px;font-size:17px');
+    put('div',used.length?used.slice(0,30).join('  '):'(ninguno)','color:#ccc;word-break:break-word');
+    r=row();btn(r,'Cerrar',()=>box.remove());
+    box.appendChild(card);
+  };
+  draw();
+}
+(function(){let n=0;const iv=setInterval(()=>{if(window.__fs||++n>20){clearInterval(iv);licBoot()}},300);licCheck()})();
+/* ---- fin licencia ---- */
 let micAsked=false;document.addEventListener('click',()=>{if(micAsked||!aiDict)return;micAsked=true;ensureMic().then(r=>{if(r==='denied')micHelp()})});
 if(locked){ui.tab='auto';ai.mode='cliente';if(ai.step==='mode')ai.step='start'}
 render();
