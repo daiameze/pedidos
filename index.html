@@ -222,6 +222,16 @@ td.r,th.r{text-align:right}
 .orders{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .order{display:grid;gap:6px;padding:14px;border-radius:14px;background:var(--surface);border:1px solid var(--line)}
 .order.unpaid{border-color:var(--warn)}
+.order.cobrar{border-left:8px solid var(--warn);background:rgba(240,180,41,.10)}
+.cobrar-tag{background:var(--warn)!important;color:#111!important;font-weight:800}
+.strip-cobrar{margin:8px 0;padding:12px 14px;border-radius:12px;background:rgba(240,180,41,.16);border:1px solid var(--warn);font-size:16px}
+.strip-cobrar span{display:block;margin-top:4px;opacity:.85;word-break:break-word}
+.pend-panel{position:fixed;right:12px;z-index:70;width:min(360px,92vw);max-height:60vh;overflow:auto;display:grid;gap:10px}
+.pp-card{background:var(--surface);border:2px solid var(--warn);border-radius:14px;padding:12px;box-shadow:0 8px 28px rgba(0,0,0,.45);display:grid;gap:4px}
+.pp-top{display:flex;justify-content:space-between;color:var(--warn)}
+.pp-lines{font-size:14px;opacity:.9;word-break:break-word}
+.pp-foot{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.pp-btns{display:flex;gap:8px;margin-top:4px}
 .o-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
 .o-top b{font-family:var(--f-display);font-size:26px;font-weight:800}
 .o-meta{color:var(--muted);font-size:14px}
@@ -275,6 +285,7 @@ const uid=p=>p+Math.random().toString(36).slice(2,8);
 const clone=o=>JSON.parse(JSON.stringify(o));
 const int0=v=>{const n=Math.round(Number(v));return isFinite(n)&&n>0?n:0};
 function todayKey(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function bizDay(){let k=null;ORD.forEach(o=>{if(o.day&&(!k||o.day<k))k=o.day});return k||todayKey()}
 function dayLabel(k){try{return new Date(k+'T12:00:00').toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'})}catch(e){return k}}
 function timeLabel(t){try{return new Date(t).toLocaleTimeString('es-CO',{hour:'numeric',minute:'2-digit'})}catch(e){return ''}}
 const PAY={efectivo:'Efectivo',nequi:'Nequi / Daviplata',tarjeta:'Tarjeta',bancolombia:'Bancolombia',llaves:'Llaves (Bre-B)',pendiente:'Pendiente'};
@@ -497,9 +508,9 @@ function onRemote(snap){
   else if(!snap.metadata.fromCache&&!saving&&!dirty)scheduleCloud();
 }
 const byN=(a,b)=>(a.n-b.n)||(a.t-b.t);
-function nextHint(){const t=todayKey();return Math.max(CNT&&CNT.day===t?CNT.n:0,ORD.filter(o=>(o.day||t)===t).reduce((a,o)=>Math.max(a,o.n),0))+1}
+function nextHint(){const t=bizDay();return Math.max(CNT&&CNT.day===t?CNT.n:0,ORD.filter(o=>(o.day||t)===t).reduce((a,o)=>Math.max(a,o.n),0))+1}
 async function reserveNumber(){
-  const t=todayKey();
+  const t=bizDay();
   if(!cntRef||!window.__fs)return nextHint();
   try{
     const n=await window.__fs.runTransaction(async tx=>{
@@ -1013,10 +1024,25 @@ function viewTicketTab(){
 }
 
 function printTag(o){return o.printed?'<span class="tag ok">Impreso</span>':o.noPrint?'<span class="tag mute">No se imprimió</span>':'<span class="tag">Sin imprimir</span>'}
+function ventasStrip(lk){
+  if(lk)return '';
+  const unp=ORD.filter(o=>isLive(o)&&o.pay==='pendiente'),tot=unp.reduce((a,o)=>a+o.total,0),h=hardSummary();
+  let r='';
+  if(unp.length)r+='<div class="strip-cobrar"><b>Por cobrar: '+unp.length+(unp.length===1?' pedido':' pedidos')+' · '+money(tot)+'</b><span> '+unp.map(o=>'#'+o.n).join('  ')+'</span></div>';
+  if(h)r+='<div class="o-meta" style="margin:6px 0">Entendimiento por voz: '+h.n+(h.n===1?' pedido':' pedidos')+' · '+h.bad+' difíciles · promedio '+h.avg+'/100'+(h.alert?' <span class="tag">Día difícil: esta noche conviene actualizar las palabras (botón 📝 Palabras)</span>':'')+'</div>';
+  return r;
+}
+function pendPanelHtml(){
+  if(locked||(ui.tab==='auto'&&ai.mode==='cliente'))return '';
+  const ps=ORD.filter(o=>o.st==='pend').sort((a,b)=>a.t-b.t);if(!ps.length)return '';
+  return '<aside class="pend-panel" style="bottom:'+(ui.tab==='vender'?'96px':'14px')+'" aria-live="polite">'+ps.map(o=>{
+    const ln=o.lines.map(l=>l.qty+'× '+l.title+(l.subs&&l.subs.length?' '+l.subs.join(' '):'')).join(', ');
+    return '<div class="pp-card"><div class="pp-top"><b>Por aceptar</b><span>'+Math.max(0,Math.ceil((EXPIRE_MS-(Date.now()-o.t))/60000))+' min</span></div><div class="pp-who">'+esc(o.cname||'')+(o.spot?' · Ubic. '+esc(o.spot):'')+'</div><div class="pp-lines">'+esc(ln)+'</div><div class="pp-foot"><strong class="num">'+money(o.total)+'</strong>'+(o.payPref?'<span class="o-meta">Paga con: '+esc(PAY[o.payPref]||o.payPref)+'</span>':'')+'</div><div class="pp-btns"><button class="btn btn-sm btn-primary" data-a="accept" data-id="'+esc(o.id)+'">Aceptar</button><button class="btn btn-sm btn-ghost" data-a="reject" data-id="'+esc(o.id)+'">Rechazar</button></div></div>'}).join('')+'</aside>';
+}
 function viewSales(){
   const lk=locked&&!aiAuth;
-  const rank=o=>o.st==='pend'?0:(isLive(o)?(o.pay==='pendiente'?1:2):3);
-  const os=ORD.slice().sort((a,b)=>(rank(a)-rank(b))||((b.n||0)-(a.n||0))||(b.t-a.t));
+  const liveL=ORD.filter(isLive).sort((a,b)=>((b.n||0)-(a.n||0))||(b.t-a.t)),deadL=ORD.filter(o=>!isLive(o)&&o.st!=='pend').sort((a,b)=>b.t-a.t);
+  const os=liveL.concat(deadL);
   const items=os.map(o=>{
     const live=isLive(o),pend=o.st==='pend';
     const cf=ui.confirm&&ui.confirm.k==='void'&&ui.confirm.id===o.id,st=ui.confirm&&ui.confirm.k==='settle'&&ui.confirm.id===o.id;
@@ -1025,7 +1051,7 @@ function viewSales(){
     const unp=live&&o.pay==='pendiente';
     const tags=(pend?'<span class="tag">Por aceptar · '+Math.max(0,Math.ceil((EXPIRE_MS-(Date.now()-o.t))/60000))+' min</span> ':o.st==='rej'?'<span class="tag mute">Rechazado</span> ':o.st==='exp'?'<span class="tag mute">Vencido</span> ':'')+(o.src==='ia'?'<span class="tag mute">Autoservicio</span> ':'');
     const pref=o.payPref&&(pend||unp)?'<div class="o-meta">Dice que paga con: <b>'+esc(PAY[o.payPref]||o.payPref)+'</b></div>':'';
-    const iaInfo=(o.src==='ia'&&!lk&&o.aiScore!=null)?'<div class="o-meta">Uso de IA: <span class="tag'+(o.aiScore<40?' ok':'')+'">'+o.aiScore+'/100</span> · '+(o.aiCalls||0)+((o.aiCalls===1)?' llamada':' llamadas')+((o.aiLog&&o.aiLog.length)?'<br>Dijo: '+o.aiLog.map(x=>'«'+esc(x.t)+'»'+(x.ia?' (IA)':'')).join(' · '):'')+'</div>':'';
+    const iaInfo=(o.src==='ia'&&!lk&&o.hard!=null)?'<div class="o-meta">Dificultad de entendimiento: <span class="tag'+(o.hard<40?' ok':'')+'">'+o.hard+'/100</span>'+((o.unkW&&o.unkW.length)?' · No entendió: «'+esc(o.unkW.join(' '))+'»':'')+((o.aiLog&&o.aiLog.length)?'<br>Dijo: '+o.aiLog.slice(0,6).map(x=>'«'+esc(x.t)+'»').join(' · '):'')+'</div>':'';
     let acts;
     if(lk)acts='';
     else if(pend)acts='<button class="btn btn-sm btn-primary" data-a="accept" data-id="'+esc(o.id)+'">Aceptar</button><button class="btn btn-sm btn-ghost" data-a="reject" data-id="'+esc(o.id)+'">Rechazar</button>';
@@ -1033,11 +1059,11 @@ function viewSales(){
     else acts=st?'<span>Cobrar con:</span>'+['efectivo','nequi','bancolombia','llaves','tarjeta'].map(k=>'<button class="btn btn-sm btn-primary" data-a="settle-yes" data-id="'+esc(o.id)+'" data-v="'+k+'">'+PAY[k]+'</button>').join('')+'<button class="btn btn-sm btn-ghost" data-a="confirm-no">No</button>'
       :cf?'<span>¿Anular y devolver al inventario?</span><button class="btn btn-sm btn-danger" data-a="void-yes" data-id="'+esc(o.id)+'">Sí, anular</button><button class="btn btn-sm btn-ghost" data-a="confirm-no">No</button>'
       :(unp?'<button class="btn btn-sm btn-primary" data-a="settle" data-id="'+esc(o.id)+'">Cobrar</button>':'')+'<button class="btn btn-sm btn-ghost" data-a="show-ticket" data-id="'+esc(o.id)+'">Comanda</button>'+(locked?'':'<button class="btn btn-sm btn-ghost" data-a="void" data-id="'+esc(o.id)+'">Anular</button>');
-    return '<li class="order'+(unp||pend?' unpaid':'')+'"><div class="o-top"><b>'+(live?'#'+o.n:'Autoservicio')+'</b><span class="o-meta">'+esc(timeLabel(o.t))+' · '+(o.type==='llevar'?'Para llevar':'En mesa')+(live&&!unp?' · '+esc(PAY[o.pay]||o.pay):'')+'</span></div>'
+    return '<li class="order'+(unp?' unpaid cobrar':'')+'"><div class="o-top"><b>'+(live?'#'+o.n:'Autoservicio')+'</b><span class="o-meta">'+esc(timeLabel(o.t))+' · '+(o.type==='llevar'?'Para llevar':'En mesa')+(live&&!unp?' · '+esc(PAY[o.pay]||o.pay):'')+'</span></div>'
       +(who?'<div class="o-meta">'+who+'</div>':'')+lines+(o.note?'<div class="o-meta"><i>'+esc(o.note)+'</i></div>':'')+pref+iaInfo
-      +'<div class="o-foot"><span><strong class="num">'+money(o.total)+'</strong> '+tags+(unp?'<span class="tag">Por cobrar</span> ':'')+(live?printTag(o):'')+'</span><div class="ask">'+acts+'</div></div></li>';
+      +'<div class="o-foot"><span><strong class="num">'+money(o.total)+'</strong> '+tags+(unp?'<span class="tag cobrar-tag">POR COBRAR '+money(o.total)+'</span> ':'')+(live?printTag(o):'')+'</span><div class="ask">'+acts+'</div></div></li>';
   }).join('');
-  return '<section class="section"><h1 class="h">Ventas</h1><p class="sub">Primero los pedidos por aceptar, luego los pendientes de cobro.</p>'+(os.length?'<ul class="orders">'+items+'</ul>':'<p class="empty">Todavía no hay pedidos. Cuando registres el primero aparecerá aquí.</p>')+'</section>';
+  return '<section class="section"><h1 class="h">Ventas</h1><p class="sub">Del pedido más reciente al más antiguo. Los pedidos por aceptar aparecen en la esquina de la pantalla.</p>'+ventasStrip(lk)+(os.length?'<ul class="orders">'+items+'</ul>':'<p class="empty">Todavía no hay pedidos. Cuando registres el primero aparecerá aquí.</p>')+'</section>';
 }
 function viewCaja(){
   const os=ORD.filter(isLive),dayK=(ORD[0]&&ORD[0].day)||todayKey(),paid=os.filter(o=>o.pay!=='pendiente'),unp=os.filter(o=>o.pay==='pendiente');
@@ -1073,7 +1099,7 @@ function render(){
   let main;
   if(ui.tab==='vender')main=viewSell();else if(ui.tab==='inventario')main=viewInv();else if(ui.tab==='menu')main=viewMenu();else if(ui.tab==='auto')main=viewAuto();else if(ui.tab==='caja')main=viewCaja();else if(ui.tab==='ticket')main=viewTicketTab();else main=viewSales();
   const modal=ui.modal==='pin'?viewPinModal():ui.modal==='pay'?viewPayModal():ui.modal==='cfg'?viewCfg():ui.modal==='ticket'?viewTicketModal():ui.modal==='drafts'?viewDrafts():'';
-  appEl.innerHTML=viewHeader()+'<main class="wrap">'+main+'</main>'+(ui.tab==='vender'&&!locked?viewCartBar():ui.tab==='vender'?viewCartBar():'')+modal;
+  appEl.innerHTML=viewHeader()+'<main class="wrap">'+main+'</main>'+(ui.tab==='vender'&&!locked?viewCartBar():ui.tab==='vender'?viewCartBar():'')+pendPanelHtml()+modal;
   window.scrollTo(0,y);
   const nl=appEl.querySelector('.tk-scroll');if(nl)nl.scrollTop=ls;
   const nd=document.getElementById('dialog');
@@ -1110,7 +1136,7 @@ async function registerOrder(){
   for(const k in uses){const g=ing(k);if(g&&g.stock<uses[k]){toast('Falta '+g.name.toLowerCase()+' para este pedido');return}}
   busy=true;
   let n;try{n=await reserveNumber()}catch(e){n=nextHint()}
-  const o={id:uid('o'),n:n,day:todayKey(),t:Date.now(),type:ui.type,spot:cust.spot.trim(),cname:cust.name.trim(),phone:cust.phone.trim(),note:ui.note.trim(),pay:ui.pay.method,total:total,uses:uses,
+  const o={id:uid('o'),n:n,day:bizDay(),t:Date.now(),type:ui.type,spot:cust.spot.trim(),cname:cust.name.trim(),phone:cust.phone.trim(),note:ui.note.trim(),pay:ui.pay.method,total:total,uses:uses,
     lines:cart.map(l=>({qty:l.qty,title:l.title,subs:l.subs,mods:l.mods,note:l.note,unit:l.unit}))};
   if(ui.pay.method==='efectivo'){o.received=ui.pay.received;o.change=Math.max(0,ui.pay.received-total)}
   ordSave(o);recompute();
@@ -1162,6 +1188,8 @@ try{if(localStorage.getItem(LSM)==='cliente'){ai.mode='cliente';ai.step='start'}
 function aiSaveMode(){try{if(ai.mode==='cliente')localStorage.setItem(LSM,'cliente');else localStorage.removeItem(LSM)}catch(e){}}
 const fmtT=ms=>{const t=Math.ceil(ms/1000);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
 const curCart=()=>ui.tab==='auto'?ai.cart:cart;
+function aiHard(){return Math.min(100,(ai.fails||0)*25+(ai.unkw||[]).length*10)}
+function hardSummary(){const os=ORD.filter(o=>o.src==='ia'&&o.hard!=null&&o.st!=='rej'&&o.st!=='exp');if(!os.length)return null;const bad=os.filter(o=>o.hard>=50).length,avg=Math.round(os.reduce((a,o)=>a+o.hard,0)/os.length);return {n:os.length,bad:bad,avg:avg,alert:os.length>=5&&(bad/os.length>=0.3||avg>=40)}}
 function aiScore(){return Math.min(100,ai.calls*20+Math.round(ai.chars/200))}
 const aiTotal=()=>ai.cart.reduce((a,l)=>a+l.qty*l.unit,0);
 function speak(msg){try{if(ai.mute||!msg||!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(msg);u.lang='es-CO';speechSynthesis.speak(u)}catch(e){}}
@@ -1405,7 +1433,9 @@ async function aiHandleText(text){
   try{const r=aiLocal(text);rr=r;if(r&&r.ok){res=aiLocalApply(r);if(res===true&&r.unk&&r.unk.length)ai.unkNote='Anoté lo que entendí. No entendí: «'+r.unk.slice(0,4).join(' ')+'». Si faltó algo, dímelo de otra forma o tócalo en pantalla.'}}catch(e){res=null}
   if(res==='ask-change'){ai.busy=false;ai.say='¿Qué quieres cambiar o quitar?';aiNext2();return}
   if(res===false){ai.busy=false;aiNext();render();return}
-  if(res!==true)unkLog(rr&&rr.unk||[],text);else if(rr&&rr.unk&&rr.unk.length)unkLog(rr.unk,text);
+  ai.unkw=ai.unkw||[];
+  if(res!==true){ai.fails=(ai.fails||0)+1;(rr&&rr.unk||[]).forEach(w=>{if(ai.unkw.indexOf(w)<0)ai.unkw.push(w)});unkLog(rr&&rr.unk||[],text)}
+  else if(rr&&rr.unk&&rr.unk.length){ai.fails=(ai.fails||0)+1;rr.unk.forEach(w=>{if(ai.unkw.indexOf(w)<0)ai.unkw.push(w)});unkLog(rr.unk,text)}
   if(res!==true){
     if(!aiSample){const q=aiAsk(text);if(q){ai.busy=false;ai.msg=q;speak(q);render();return}}
     ent.ia=true;
@@ -1533,7 +1563,7 @@ async function aiSubmit(){
   if(!ai.cart.length||!ai.payPref||ai.sending)return;
   ai.sending=true;
   const uses={};ai.cart.forEach(l=>{for(const k in l.uses)uses[k]=(uses[k]||0)+l.uses[k]*l.qty});
-  const o={id:uid('o'),n:0,day:todayKey(),t:Date.now(),type:ai.type,spot:(ai.spot||'').trim(),cname:ai.name.trim(),phone:(ai.phone||'').trim(),note:(ai.note||'').trim(),pay:'pendiente',payPref:ai.payPref,total:aiTotal(),uses:uses,st:'pend',src:'ia',aiScore:aiScore(),aiCalls:ai.calls,aiLog:ai.log.slice(),
+  const o={id:uid('o'),n:0,day:bizDay(),t:Date.now(),type:ai.type,spot:(ai.spot||'').trim(),cname:ai.name.trim(),phone:(ai.phone||'').trim(),note:(ai.note||'').trim(),pay:'pendiente',payPref:ai.payPref,total:aiTotal(),uses:uses,st:'pend',src:'ia',hard:aiHard(),unkW:(ai.unkw||[]).slice(0,12),aiLog:ai.log.slice(),
     lines:ai.cart.map(l=>({qty:l.qty,title:l.title,subs:l.subs,mods:l.mods,note:l.note,unit:l.unit}))};
   ordSave(o);
   const key=draftKey(ai.name,ai.phone);DR.filter(d=>d.key===key).forEach(d=>drDel(d.id));
@@ -1552,7 +1582,7 @@ async function acceptOrder(id){
   acceptBusy=true;
   let n;try{n=await reserveNumber()}catch(e){n=nextHint()}
   const cur=ORD.find(x=>x.id===id);
-  if(cur&&!isLive(cur)){const c=clone(cur);c.n=n;c.st='ok';c.day=todayKey();c.acceptedAt=Date.now();delete c.noPrint;ordSave(c);recompute();toast('Pedido #'+n+' aceptado')}
+  if(cur&&!isLive(cur)){const c=clone(cur);c.n=n;c.st='ok';c.day=bizDay();c.acceptedAt=Date.now();delete c.noPrint;ordSave(c);recompute();toast('Pedido #'+n+' aceptado')}
   acceptBusy=false;ui.omenu=null;render();autoPrintCheck();
 }
 function rejectOrder(id){const o=ORD.find(x=>x.id===id);if(!o||o.st!=='pend')return;const c=clone(o);c.st='rej';ordSave(c);render();toast('Pedido rechazado')}
@@ -1915,7 +1945,7 @@ async function unkRead(){
 }
 function unkReport(r){
   const ws=Object.keys(r.W).sort((a,b)=>r.W[b]-r.W[a]);
-  return 'PALABRAS NO ENTENDIDAS (veces):\n'+(ws.length?ws.map(w=>w+': '+r.W[w]).join('\n'):'(ninguna)')+'\n\nFRASES COMPLETAS:\n'+(r.P.length?r.P.map(p=>'- '+p).join('\n'):'(ninguna)');
+  return (function(){const h=hardSummary();return h?'RESUMEN DEL DÍA: '+h.n+' pedidos por voz, '+h.bad+' difíciles (50 o más), dificultad promedio '+h.avg+'/100'+(h.alert?' (DÍA DIFÍCIL: conviene actualizar esta noche)':'')+'\n\n':''})()+'PALABRAS NO ENTENDIDAS (veces):\n'+(ws.length?ws.map(w=>w+': '+r.W[w]).join('\n'):'(ninguna)')+'\n\nFRASES COMPLETAS:\n'+(r.P.length?r.P.map(p=>'- '+p).join('\n'):'(ninguna)');
 }
 function unkOpen(){
   if(document.getElementById('unk-box'))return;
