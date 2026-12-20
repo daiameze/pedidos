@@ -605,7 +605,7 @@ function wrapText(txt,w){
   });
   return out;
 }
-const COLS=()=>S.ticket.font==='a'?S.ticket.width:(S.ticket.width===48?64:42);
+const COLS=()=>S.ticket.font==='b'?(S.ticket.width===48?64:42):S.ticket.width;
 function buildTicket(o){
   const T=S.ticket,B=[],big=T.big||2;
   const add=(x,sz,b,a)=>B.push({x:x,s:(sz>=2&&/^COMANDA/.test(x))?2:1,b:!!b,a:a||'l'});
@@ -649,7 +649,7 @@ function ticketPlain(B){
 }
 const ascii=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\x20-\x7E]/g,'?');
 function toEscPos(B){
-  const W=COLS(),out=[0x1B,0x40,0x1B,0x74,0x00,0x1B,0x4D,S.ticket.font==='a'?0:1,0x1B,0x33,S.ticket.font==='a'?24:16];
+  const W=COLS(),out=[0x1B,0x40,0x1B,0x74,0x00,0x1B,0x4D,S.ticket.font==='b'?1:0,0x1B,0x33,S.ticket.font==='b'?24:28];
   const EOL=S.ticket.eol==='crlf'?[0x0D,0x0A]:[0x0A];
   const eol=()=>{EOL.forEach(c=>out.push(c))};
   const txt=s=>{const a=ascii(s);for(let i=0;i<a.length;i++)out.push(a.charCodeAt(i))};
@@ -1030,7 +1030,7 @@ function viewTicketTab(){
     +tg('showPhone','Mostrar celular del cliente',T.showPhone)+tg('showTime','Mostrar la hora',T.showTime)+tg('showPrices','Mostrar el total',T.showPrices)+tg('showStatus','Mostrar estado: cocina y caja',T.showStatus)
     +'<label class="field"><span>PIN para desbloquear la tablet y salir del modo cliente</span><input id="t-pin" type="password" inputmode="numeric" maxlength="8" data-f="t-pin" value="" placeholder="'+(S.pin?'Escribe uno nuevo para cambiarlo':'Aún no hay PIN')+'" autocomplete="off"></label>'
     +(adminOn?'<label class="field"><span>PIN de administrador</span><input id="t-pinadmin" type="password" inputmode="numeric" maxlength="8" data-f="t-pinadmin" value="" placeholder="Escribe uno nuevo para cambiarlo" autocomplete="off"></label>':'')
-    +'<label class="field"><span>Tamaño de letra</span><select id="t-font" data-f="t-font"><option value="b"'+(T.font!=='a'?' selected':'')+'>Pequeña (cabe más)</option><option value="a"'+(T.font==='a'?' selected':'')+'>Normal</option></select></label>'
+    +'<label class="field"><span>Tamaño de letra</span><select id="t-font" data-f="t-font"><option value="b"'+(T.font==='b'?' selected':'')+'>Muy pequeña (cabe más)</option><option value="a"'+(T.font!=='b'?' selected':'')+'>Pequeña (recomendada)</option></select></label>'
     +'<label class="field"><span>Salto de línea (cámbialo solo si la prueba sale pegada)</span><select id="t-eol" data-f="t-eol"><option value="lf"'+(T.eol!=='crlf'?' selected':'')+'>Normal (recomendado)</option><option value="crlf"'+(T.eol==='crlf'?' selected':'')+'>Alternativo (CR+LF)</option></select></label>'
     +'<button class="btn btn-primary" data-a="test-print">Imprimir prueba corta</button>'
     +'<button class="btn" data-a="test-print-long">Imprimir prueba larga (muchos productos)</button>'
@@ -1907,7 +1907,7 @@ document.addEventListener('change',e=>{
     case 't-header':S.ticket.header=el.value;commit();render();break;
     case 't-footer':S.ticket.footer=el.value;commit();render();break;
     case 't-width':S.ticket.width=Number(el.value)===48?48:32;commit();render();break;
-    case 't-font':S.ticket.font=el.value==='a'?'a':'b';commit();render();break;
+    case 't-font':S.ticket.font=el.value==='b'?'b':'a';commit();render();break;
     case 't-eol':S.ticket.eol=el.value==='crlf'?'crlf':'lf';commit();render();break;
     case 't-big':S.ticket.big=Number(el.value)===3?3:2;commit();render();break;
     case 't-showPhone':case 't-showStatus':case 't-showTime':case 't-showPrices':case 't-autoPrint':S.ticket[f.slice(2)]=el.checked;commit();render();break;
