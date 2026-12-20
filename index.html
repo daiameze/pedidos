@@ -608,28 +608,27 @@ function wrapText(txt,w){
 function buildTicket(o){
   const T=S.ticket,B=[],big=T.big||2;
   const add=(x,sz,b,a)=>B.push({x:x,s:sz||1,b:!!b,a:a||'l'});
-  const sep=()=>B.push({sep:true});const gap=n=>B.push({gap:n||1});
+  const sep=()=>B.push({sep:true});const gap=n=>{};
   const unpaid=o.pay==='pendiente';
   if(T.header){add(T.header,1,true,'c');gap(1)}
   add('COMANDA #'+String(o.n).padStart(3,'0'),2,true,'c');
-  gap(1);add(unpaid?'PENDIENTE':'PAGADO',1,true,'c');gap(1);
-  add(o.type==='llevar'?'PARA LLEVAR':'EN MESA',2,true,'c');gap(1);
+  gap(1);
+  add((o.type==='llevar'?'PARA LLEVAR':'EN MESA')+' - '+(unpaid?'PENDIENTE':'PAGADO'),1,true,'c');
   if(o.spot){add('UBICACION: '+o.spot.toUpperCase(),2,true);gap(1)}
-  if(o.cname){add('CLIENTE: '+o.cname.toUpperCase(),1,true);gap(1)}
-  if(T.showPhone&&o.phone){add('TEL: '+o.phone,1,true);gap(1)}
+  if(o.cname||(T.showPhone&&o.phone))add((o.cname?o.cname.toUpperCase():'')+((T.showPhone&&o.phone)?(o.cname?' ':'')+'TEL '+o.phone:''),1,true);
   if(T.showTime){add(timeLabel(o.t),1,false);gap(1)}
-  sep();gap(1);add('PRODUCTOS',1,true);gap(1);
+  sep();
   o.lines.forEach(l=>{
     add(l.qty+'x '+l.title.toUpperCase(),big,true);
-    l.subs.forEach(x=>add('   '+x.toUpperCase(),2,true));
+    l.subs.forEach(x=>add('  '+x.toUpperCase(),1,true));
     l.mods.forEach(m=>add('  - '+m.toUpperCase(),1,true));
     if(l.note)add('  * '+l.note.toUpperCase(),1,true);
     gap(1);
   });
-  if(o.note){sep();gap(1);add('OBSERVACIONES',1,true);add(o.note.toUpperCase(),1,true);gap(1)}
+  if(o.note){sep();add('OBS: '+o.note.toUpperCase(),1,true)}
   sep();gap(1);
   if(T.showPrices){add('TOTAL: '+money(o.total),2,true);gap(1)}
-  if(T.showStatus){add('COCINA: POR PREPARAR',1,true);add('CAJA: '+(unpaid?'POR COBRAR':'PAGADO'),1,true);gap(1)}
+  if(T.showStatus){add('COCINA: POR PREPARAR',1,true);add('CAJA: '+(unpaid?'POR COBRAR':'PAGADO'),1,true)}
   if(T.footer)add(T.footer,1,false,'c');
   return B;
 }
@@ -661,8 +660,8 @@ function toEscPos(B){
     wrapText(b.x,Math.floor(W/b.s)).forEach(line);
   });
   out.push(0x1B,0x61,0,0x1D,0x21,0,0x1B,0x45,0);
-  for(let i=0;i<4;i++)eol();
-  out.push(0x1B,0x64,4,0x1D,0x56,0x42,0x00);
+  eol();
+  out.push(0x1B,0x64,2,0x1D,0x56,0x42,0x00);
   return new Uint8Array(out);
 }
 function longOrder(){
