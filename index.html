@@ -596,12 +596,14 @@ function toast(msg){toastEl.textContent=msg;toastEl.classList.add('show');clearT
 /* ---------- kitchen ticket (preview, plain text and ESC/POS) ---------- */
 function wrapText(txt,w){
   const out=[];String(txt==null?'':txt).split('\n').forEach(par=>{
-    let line='';
-    par.split(' ').forEach(word=>{
-      while(word.length>w){if(line){out.push(line);line=''}out.push(word.slice(0,w));word=word.slice(w)}
-      if(!line)line=word;else if((line+' '+word).length<=w)line+=' '+word;else{out.push(line);line=word}
+    const lead=(par.match(/^ */)||[''])[0].slice(0,Math.max(0,w-8)),ww=w-lead.length;
+    let line='';const start=out.length;
+    par.trim().split(' ').forEach(word=>{
+      while(word.length>ww){if(line){out.push(line);line=''}out.push(word.slice(0,ww));word=word.slice(ww)}
+      if(!line)line=word;else if((line+' '+word).length<=ww)line+=' '+word;else{out.push(line);line=word}
     });
     out.push(line);
+    if(lead)for(let k=start;k<out.length;k++)out[k]=lead+out[k];
   });
   return out;
 }
@@ -610,9 +612,35 @@ const SEPC=()=>{const c=S.ticket.sepCh;return (typeof c==='string'&&c.length===1
 const LSV='darisburys-view-v1';let viewMode='auto';try{viewMode=localStorage.getItem(LSV)||'auto'}catch(e){}
 function applyView(m){const mt=document.querySelector('meta[name=viewport]');if(!mt)return;mt.setAttribute('content',m==='phone'?'width=420,initial-scale=1,viewport-fit=cover':m==='tablet'?'width=1100,initial-scale=1,viewport-fit=cover':'width=device-width,initial-scale=1,viewport-fit=cover')}
 applyView(viewMode);
+function abbrTitle(t){
+  const x=String(t||'').trim(),low=x.toLowerCase();
+  const rest=re=>x.replace(re,'').replace(/\bde\b/ig,'').replace(/\s+/g,' ').trim().toUpperCase();
+  if(/^papas locas$/i.test(x))return 'PPCA';
+  if(/^chori papas?$/i.test(x))return 'CHORIS';
+  if(/^salchi papas?$/i.test(x))return 'SALCHIS';
+  if(/hamburguesa/i.test(x)){const r=rest(/hamburguesas?/ig);return r?'H. '+r:'H.'}
+  if(/shawarma/i.test(x)){const r=rest(/shawarmas?/ig);return r?'SHA. '+r:'SHA.'}
+  if(/\bperros?\b/i.test(x)){const r=rest(/\bperros?\b/ig).replace(/\bcalientes?\b/ig,'').replace(/\s+/g,' ').trim();return r?'P. '+r:'P.'}
+  return x.toUpperCase();
+}
+function aggLines(lines){
+  const M=new Map();
+  (lines||[]).forEach(l=>{
+    const t=l.title||'';let g=M.get(t);
+    if(!g){g={abbr:abbrTitle(t),q:0,plain:{},br:{}};M.set(t,g)}
+    const qty=Math.max(1,l.qty||1);g.q+=qty;
+    const mods=(l.mods||[]).map(x=>String(x).toUpperCase());if(l.note)mods.push('* '+String(l.note).toUpperCase());
+    const key=mods.slice().sort().join(' + '),bn=(l.subs||[]).map(x=>String(x).toUpperCase()).join(' + ');
+    if(!bn){if(key)g.plain[key]=(g.plain[key]||0)+qty}
+    else{const b=g.br[bn]||(g.br[bn]={q:0,v:{}});b.q+=qty;if(key)b.v[key]=(b.v[key]||0)+qty}
+  });
+  return [...M.values()].map(g=>({abbr:g.abbr,q:g.q,
+    plain:Object.keys(g.plain).map(k=>({key:k,q:g.plain[k]})),
+    branches:Object.keys(g.br).map(n=>({name:n,q:g.br[n].q,vars:Object.keys(g.br[n].v).map(k=>({key:k,q:g.br[n].v[k]}))}))}));
+}
 function buildTicket(o){
   const T=S.ticket,B=[];
-  const add=(x,sz,b,a)=>B.push({x:x,s:Math.max(1,Math.min(3,sz||1)),b:!!b&&T.bold!==false,a:a||'l'});
+  const add=(x,sz,b,a)=>{sz=Math.max(1,Math.min(3,sz||1));B.push({x:x,s:sz===2?1:sz,h:sz===2?1:0,b:!!b&&T.bold!==false,a:a||'l'})};
   const sep=()=>B.push({sep:true});const gap=n=>{if(n>0)B.push({gap:n})};
   const unpaid=o.pay==='pendiente',gs=T.gapSections||0,gi=T.gapItems||0;
   if(T.header){add(T.header,1,true,'c');gap(gs)}
@@ -623,11 +651,15 @@ function buildTicket(o){
   if(o.cname||(T.showPhone&&o.phone))add((o.cname?o.cname.toUpperCase():'')+((T.showPhone&&o.phone)?(o.cname?' ':'')+'TEL '+o.phone:''),1,true);
   if(T.showTime){add(timeLabel(o.t),1,false);gap(gs)}
   sep();
-  o.lines.forEach(l=>{
-    add(l.qty+'x '+l.title.toUpperCase(),T.sizeProd||1,true);if((T.sizeProd||1)===1&&T.prodTall!==false)B[B.length-1].h=1;
-    l.subs.forEach(x=>add('  '+x.toUpperCase(),T.sizeSub||1,true));
-    l.mods.forEach(m=>add('  - '+m.toUpperCase(),T.sizeSub||1,true));
-    if(l.note)add('  * '+l.note.toUpperCase(),T.sizeSub||1,true);
+  aggLines(o.lines).forEach(g=>{
+    const q=g.q>1;
+    add((q?g.q+'x ':'')+g.abbr,T.sizeProd||2,true);
+    const sub=(txt,ind)=>{add(ind+txt,1,true)};
+    g.plain.forEach(v=>sub((q?v.q+' ':'')+v.key,'  '));
+    g.branches.forEach(br=>{
+      sub((q?br.q+' ':'')+br.name,'  ');
+      br.vars.forEach(v=>sub((q?v.q+' ':'')+v.key,'    '));
+    });
     gap(gi);
   });
   if(o.note)add('OBS: '+o.note.toUpperCase(),1,true);
