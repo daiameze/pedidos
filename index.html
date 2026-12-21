@@ -623,11 +623,12 @@ function abbrTitle(t){
   const x=String(t||'').trim(),low=x.toLowerCase();
   const rest=re=>x.replace(re,'').replace(/\bde\b/ig,'').replace(/\s+/g,' ').trim().toUpperCase();
   if(/^papas locas$/i.test(x))return 'PPK';
-  if(/^chori papas?$/i.test(x))return 'CHORI';
-  if(/^salchi papas?$/i.test(x))return 'SALCHI';
+  if(/^chori papas?$/i.test(x))return 'CHORI PAPA';
+  if(/^salchi papas?$/i.test(x))return 'SALCHI PAPA';
   if(/hamburguesa/i.test(x)){const r0=rest(/hamburguesas?/ig),r=(r0==='CARNE'?'SENCILLA':r0);return r?'H. '+r:'H.'}
   if(/shawarma/i.test(x)){const r=rest(/shawarmas?/ig);return r?'SHA. '+r:'SHA.'}
-  if(/\bperros?\b/i.test(x)){const r=rest(/\bperros?\b/ig).replace(/\bcalientes?\b/ig,'').replace(/\s+/g,' ').trim();return r?'P. '+r:'P.'}
+  if(/\bperros?\b/i.test(x)){const r=rest(/\bperros?\b/ig).replace(/\bcalientes?\b/ig,'').replace(/\s+/g,' ').trim();if(!r)return 'P.';return /^perros?\b/i.test(x)?'P. '+r:r+' P.'}
+  if(/\bburgers?\b/i.test(x)){const r=rest(/\bburgers?\b/ig);return r?'H. '+r:'H.'}
   return x.toUpperCase();
 }
 function aggLines(lines){
@@ -650,16 +651,16 @@ function buildTicket(o){
   const add=(x,sz,b,a)=>{sz=Math.max(1,Math.min(3,sz||1));B.push({x:x,s:sz,h:0,b:!!b&&T.bold===true,a:a||'l'})};
   const sep=()=>B.push({sep:true});const gap=n=>{if(n>0)B.push({gap:n})};const fd=()=>B.push({feed:10});
   const unpaid=o.pay==='pendiente',gs=T.gapSections||0,gi=T.gapItems||0;
-  if(T.header){add(T.header,1,true,'c');gap(gs)}
-  add('COMANDA #'+String(o.n).padStart(3,'0'),2,true,'c');
-  gap(gs);
+  if(T.header){add(T.header,2,true,'c');fd()}
+  add('PEDIDO #'+String(o.n).padStart(3,'0'),2,true,'c');
+  fd();
   add((o.type==='llevar'?'PARA LLEVAR':'EN MESA')+' - '+(unpaid?'PENDIENTE':'PAGADO'),1,true,'c');
   if(o.spot){add('UBICACION: '+o.spot.toUpperCase(),2,true);gap(gs)}
   if(o.cname||(T.showPhone&&o.phone))add((o.cname?o.cname.toUpperCase():'')+((T.showPhone&&o.phone)?(o.cname?' ':'')+'TEL '+o.phone:''),1,true);
   if(T.showTime){add(timeLabel(o.t),1,false);gap(gs)}
   sep();
   aggLines(o.lines).forEach(g=>{
-    add(g.q+g.abbr,2,true);
+    add(g.q+' '+g.abbr,2,true);
     if(T.showPrices&&g.tot>0)B[B.length-1].r=pesos(g.tot);
     const sub=(txt,ind)=>{add(ind+txt,1,true)};
     const cnt=(n,par)=>(n===par?'':n+' ');
