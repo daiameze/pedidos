@@ -812,21 +812,46 @@ async function sendBLE(bytes){
     await new Promise(r=>setTimeout(r,25));
   }
 }
+let autoAgain=false;
+function needPrint(o){
+  if(!isLive(o))return 0;
+  const k=o.id+':'+(o.mod||0);
+  if(o.reprint&&o.reprint>((o.printed&&o.printed.rp)||0)&&!doneIds.has(k+':'+o.reprint))return 2;
+  if(!o.noPrint&&!o.printed&&!doneIds.has(k))return 1;
+  return 0;
+}
 async function autoPrintCheck(){
-  if(!adminOn||autoBusy)return;
-  autoBusy=true;
+  if(!adminOn)return;
+  if(autoBusy){autoAgain=true;return}
+  autoBusy=true;let failed=false;
   try{
-    for(const o of ORD.slice()){
-      if(!isLive(o)||o.printed||o.noPrint||doneIds.has(o.id+':'+(o.mod||0)))continue;
-      try{await printOrder(o)}catch(e){prState='off';softRender();break}
-      doneIds.add(o.id+':'+(o.mod||0));
-      const c=clone(o);c.printed={at:Date.now(),by:DEVICE};ordSave(c);
-      toast('Comanda #'+o.n+' impresa');
-    }
+    do{
+      autoAgain=false;
+      for(const o of ORD.slice()){
+        if(!needPrint(o))continue;
+        try{await printOrder(o)}catch(e){prState='off';softRender();failed=true;break}
+        const k=o.id+':'+(o.mod||0);
+        doneIds.add(k);if(o.reprint)doneIds.add(k+':'+o.reprint);
+        const c=clone(o);c.printed={at:Date.now(),by:DEVICE,rp:o.reprint||0};ordSave(c);
+        toast('Comanda #'+o.n+' impresa');
+      }
+    }while(autoAgain&&!failed);
   }finally{autoBusy=false}
 }
+setInterval(()=>{if(adminOn&&ORD.some(needPrint))autoPrintCheck()},10000);
 async function keepAwake(){try{if(adminOn&&navigator.wakeLock&&document.visibilityState==='visible'&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(e){}}
 document.addEventListener('visibilitychange',keepAwake);
+function dimOn(){
+  if(document.getElementById('dim-box'))return;
+  keepAwake();
+  const d=document.createElement('div');d.id='dim-box';
+  d.style.cssText='position:fixed;inset:0;z-index:2147483000;background:#000;color:#2a2a2a;display:flex;align-items:center;justify-content:center;text-align:center;font:600 15px sans-serif;padding:20px;cursor:pointer';
+  const t=document.createElement('div');d.appendChild(t);
+  const upd=()=>{t.textContent='Impresión activa · '+(prState==='ok'?'impresora conectada':'impresora sin conectar')+' · toca la pantalla para volver'};
+  upd();const iv=setInterval(upd,3000);
+  d.onclick=()=>{clearInterval(iv);d.remove();keepAwake()};
+  document.body.appendChild(d);
+}
 function markBy(){return locked?'':((adminOn||ownerOn)?'DAIAM':'DILAM')}
 function activateAdmin(){
   adminOn=true;try{localStorage.setItem(LSA,'1')}catch(e){}
@@ -855,7 +880,7 @@ function tabsFor(){return (!locked&&ownerOn)?TABS:TABS.filter(t=>['vender','auto
 function viewHeader(){
   const tabs=tabsFor(),npend=ORD.filter(o=>o.st==='pend').length;
   const kiosk=ui.tab==='auto'&&ai.mode==='cliente';
-  const chip=adminOn?'<button class="btn btn-sm lockbtn chip-admin" data-a="printer-connect">Admin · '+(prState==='ok'?'impresora conectada':'conectar impresora')+'</button>':'';
+  const chip=adminOn?'<button class="btn btn-sm lockbtn chip-admin" data-a="printer-connect">Admin · '+(prState==='ok'?'impresora conectada':'conectar impresora')+'</button><button class="btn btn-sm btn-ghost lockbtn" data-a="dim-on">Pantalla negra (ahorra batería)</button>':'';
   const own=(locked||!ownerOn)?'':'<button class="btn btn-sm btn-ghost lockbtn" data-a="owner-off">Salir de administrador casa</button>';
   const adm=locked?'':(adminOn?'<button class="btn btn-sm btn-ghost lockbtn" data-a="admin-off">Salir de administrador</button>':'<button class="btn btn-sm btn-ghost lockbtn" data-a="admin-on">Modo administrador</button>');
   return '<header class="topbar"><div class="topin"><div class="brand">'+LOGO+'</div>'
@@ -1008,7 +1033,7 @@ function viewTicketModal(){
     +ticketHtml(B)
     +'<div class="dlg-actions three"><button class="btn btn-ghost" data-a="close-modal">Cerrar</button>'
     +'<button class="btn btn-ghost" data-a="copy-ticket">Copiar texto</button>'
-    +'<button class="btn btn-primary" data-a="print-now">Imprimir por Bluetooth</button></div>'
+    +'<button class="btn btn-primary" data-a="print-now">Imprimir</button></div>'
     +(o.id&&!locked&&ui.tkOrder!=='__sample'?'<button class="btn btn-ghost" style="width:100%;margin-top:10px" data-a="edit-order" data-id="'+esc(o.id)+'">Editar pedido</button>':'')+''+(String(o.phone||'').replace(/[^\d+]/g,'').length>=7?'<a class="btn btn-primary" style="width:100%;margin-top:10px;text-align:center;text-decoration:none;display:block" href="tel:'+esc(String(o.phone).replace(/[^\d+]/g,''))+'">📞 Llamar · '+esc(o.phone)+'</a>':'<button class="btn btn-ghost" style="width:100%;margin-top:10px" disabled>📞 Llamar (este pedido no tiene teléfono)</button>')+'</div></div>';
 }
 
@@ -1836,6 +1861,7 @@ document.addEventListener('click',e=>{
       break}
     case 'print-now':{
       const oo=ui.tkOrder==='__sample'?ui.sampleO:ORD.find(x=>x.id===ui.tkOrder);if(!oo)break;
+      if(!adminOn&&!btDev&&oo.id&&ui.tkOrder!=='__sample'&&ORD.some(x=>x.id===oo.id)){const c=clone(ORD.find(x=>x.id===oo.id));c.reprint=Date.now();ordSave(c);ui.printFail=false;toast('Enviado a la impresora del administrador');render();break}
       let pr;try{pr=printOrder(oo)}catch(err){pr=Promise.reject(err)}
       pr.then(()=>{ui.printFail=false;if(oo.id&&ORD.some(x=>x.id===oo.id)){const c=clone(ORD.find(x=>x.id===oo.id));c.printed={at:Date.now(),by:DEVICE};delete c.noPrint;ordSave(c)}toast('Comanda enviada a la impresora');render()},()=>{ui.printFail=true;render()});
       break}
@@ -1907,6 +1933,7 @@ document.addEventListener('click',e=>{
     case 'admin-on':ui.modal='pin';ui.pinMode='admin';ui.focusId='pin-input';render();break;
     case 'admin-off':deactivateAdmin();break;
     case 'owner-off':setOwner(false);break;
+    case 'dim-on':dimOn();break;
     case 'printer-connect':
       connectPrinter().then(()=>{render();toast('Impresora conectada');autoPrintCheck()},err=>{prState='off';render();toast(err&&err.message==='sin-bluetooth'?'DIAGNÓSTICO: este navegador no tiene Bluetooth web':err&&err.name==='SecurityError'?'DIAGNÓSTICO: la página bloquea el Bluetooth (SecurityError)':err&&err.name==='NotFoundError'?'DIAGNÓSTICO: el Bluetooth SÍ funciona; no elegiste impresora o no apareció ninguna':'No pude conectar la impresora ('+((err&&err.name)||'error')+'). Revisa que esté encendida y sea BLE.')});
       break;
