@@ -35,6 +35,7 @@ canvas{width:100%;display:block;image-rendering:pixelated}
 <label>Texto debajo del QR <input id="text" placeholder="Nombre del titular o negocio"></label>
 <label>Ancho del papel
 <select id="width"><option value="576">80 mm</option><option value="384">58 mm</option></select></label>
+<label>Alto del QR (súbelo si sale aplastado) <input id="alto" type="range" min="100" max="140" step="1" value="119"></label>
 <label>Intensidad del negro <input id="th" type="range" min="60" max="220" value="140"></label>
 <div id="paper"><canvas id="cv"></canvas></div>
 <button class="main" id="raw">Imprimir con RawBT (Android)</button>
@@ -55,9 +56,10 @@ function rebuild(image){
     if(!r||!r.binaryData.length)continue;
     const q=qrcode(0,'L'); q.addData(String.fromCharCode(...r.binaryData),'Byte'); q.make();
     const n=q.getModuleCount(), cell=Math.max(1,Math.floor((+$('width').value-16)/(n+4)));
-    c.width=c.height=(n+4)*cell; c.cell=cell; c.bytes=r.binaryData;
+    const alto=Math.round(cell*$('alto').value/100);
+    c.width=(n+4)*cell; c.height=(n+4)*alto; c.cell=cell; c.bytes=r.binaryData;
     x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.fillStyle='#000';
-    for(let a=0;a<n;a++)for(let b=0;b<n;b++) if(q.isDark(a,b)) x.fillRect((b+2)*cell,(a+2)*cell,cell,cell);
+    for(let a=0;a<n;a++)for(let b=0;b<n;b++) if(q.isDark(a,b)) x.fillRect((b+2)*cell,(a+2)*alto,cell,alto);
     return c;
   }
   return null;
@@ -185,7 +187,7 @@ $('sys').onclick=()=>{if(ready())window.print()};
 document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>select(b.dataset.k));
 $('text').oninput=()=>{set('text_'+key,$('text').value);draw()};
 $('th').oninput=draw;
-$('width').onchange=()=>select(key);
+$('width').onchange=$('alto').onchange=()=>select(key);
 select('nu');
 </script>
 </body>
