@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Imprimir mi QR de pago</title>
+<title>Imprimir mi llave</title>
 <style>
 :root{--bg:#eef1f0;--tx:#14201e;--card:#fff;--ac:#0b7a6e;--ln:#c5cfcc;color-scheme:light}
 @media(prefers-color-scheme:dark){:root{--bg:#121817;--tx:#e8efed;--card:#1c2523;--ac:#2bb7a5;--ln:#394643;color-scheme:dark}}
@@ -19,113 +19,51 @@ button{margin-top:10px;cursor:pointer}
 #tabs{display:flex;gap:8px}
 #tabs button[aria-pressed=true]{border:3px solid var(--ac);font-weight:700}
 #paper{background:#fff;padding:8px;margin:16px 0;box-shadow:0 2px 8px #0003}
-canvas{width:100%;display:block;image-rendering:pixelated}
+canvas{width:100%;display:block}#cv{display:none}
 #msg{min-height:3em}
-@media print{body{background:#fff}main>:not(#paper){display:none}main{padding:0;max-width:none}#paper{box-shadow:none;margin:0;padding:0}canvas{width:72mm}@page{margin:0}}
+@media print{body{background:#fff}main>:not(#cv){display:none}main{padding:0;max-width:none}#cv{display:block;width:72mm}@page{margin:0}}
 </style>
 </head>
 <body>
 <main>
-<h1>Imprimir mi QR de pago</h1>
-<div id="tabs">
-<button data-k="nu">Nu</button>
-<button data-k="nequi">Nequi</button>
-</div>
-<label>Cargar imagen del QR <input id="file" type="file" accept="image/*"></label>
-<label>Texto debajo del QR <input id="text" placeholder="Nombre del titular o negocio"></label>
+<h1>Imprimir mi llave</h1>
+<label>Texto <input id="text" value="@GYG264" maxlength="30"></label>
+<label>Tamaño de la letra <input id="size" type="range" min="200" max="540" value="440"></label>
 <label>Ancho del papel
 <select id="width"><option value="576">80 mm</option><option value="384">58 mm</option></select></label>
-<label>Alto del QR (súbelo si sale aplastado) <input id="alto" type="range" min="100" max="140" step="1" value="119"></label>
-<label>Intensidad del negro <input id="th" type="range" min="60" max="220" value="140"></label>
-<div id="paper"><canvas id="cv"></canvas></div>
-<button class="main" id="raw">Imprimir con RawBT (Android)</button>
-<button id="ble">Imprimir por Bluetooth directo</button>
+<div id="paper"><canvas id="view" aria-label="Vista previa"></canvas></div>
+<canvas id="cv"></canvas>
+<button class="main" id="ble">Imprimir por Bluetooth directo</button>
+<button id="raw">Imprimir con RawBT (Android)</button>
 <button id="sys">Imprimir desde el sistema</button>
 <p id="msg" role="status"></p>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script>
-// Lee el QR de la imagen y lo redibuja en blanco y negro
-function rebuild(image){
-  for(const max of [1000,700,1600,500]){
-    const s=max/Math.max(image.width,image.height), c=document.createElement('canvas');
-    c.width=Math.round(image.width*s); c.height=Math.round(image.height*s);
-    const x=c.getContext('2d'); x.drawImage(image,0,0,c.width,c.height);
-    const r=jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:'attemptBoth'});
-    if(!r||!r.binaryData.length)continue;
-    const q=qrcode(0,'L'); q.addData(String.fromCharCode(...r.binaryData),'Byte'); q.make();
-    const n=q.getModuleCount(), cell=Math.max(1,Math.floor((+$('width').value-16)/(n+4)));
-    const alto=Math.round(cell*$('alto').value/100);
-    c.width=(n+4)*cell; c.height=(n+4)*alto; c.cell=cell; c.bytes=r.binaryData;
-    x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.fillStyle='#000';
-    for(let a=0;a<n;a++)for(let b=0;b<n;b++) if(q.isDark(a,b)) x.fillRect((b+2)*cell,(a+2)*alto,cell,alto);
-    return c;
-  }
-  return null;
-}
 const $=id=>document.getElementById(id), cv=$('cv'), ctx=cv.getContext('2d');
-let key='nu', img=null, chr=null;
+let chr=null;
 const say=t=>$('msg').textContent=t;
-const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
-const set=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}};
-const title=()=>key==='nu'?'Paga con Nu':'Paga con Nequi';
+try{$('text').value=localStorage.getItem('llave')||'@GYG264'}catch(e){}
 
 function draw(){
-  const W=+$('width').value, qw=img?img.width:0;
-  const h=img?img.height:200;
-  cv.width=W; cv.height=h+130;
+  const t=$('text').value.trim(), W=+$('width').value;
+  let size=Math.min(+$('size').value,W-36);
+  const v=$('view'), x=v.getContext('2d'), font=()=>'bold '+size+'px Arial, sans-serif';
+  x.font=font();
+  const len=Math.ceil(x.measureText(t).width)+80;
+  v.width=len; v.height=W;
+  x.fillStyle='#fff'; x.fillRect(0,0,len,W);
+  x.fillStyle='#000'; x.font=font(); x.textAlign='center'; x.textBaseline='middle';
+  x.fillText(t,len/2,W/2);
+  // Girado para salir a lo largo del papel; 1.19 compensa el aplastamiento
+  cv.width=W; cv.height=Math.round(len*1.19);
   ctx.fillStyle='#fff'; ctx.fillRect(0,0,W,cv.height);
-  ctx.fillStyle='#000'; ctx.textAlign='center';
-  ctx.font='bold 36px sans-serif'; ctx.fillText(title(),W/2,44);
-  if(img){ctx.imageSmoothingEnabled=false; ctx.drawImage(img,Math.floor((W-qw)/2),64)}
-  else{ctx.font='24px sans-serif'; ctx.fillText('Carga tu QR',W/2,170)}
-  ctx.font='28px sans-serif'; ctx.fillText($('text').value,W/2,h+110,W-20);
-  const d=ctx.getImageData(0,0,W,cv.height), p=d.data, t=+$('th').value;
-  for(let i=0;i<p.length;i+=4){
-    const v=.299*p[i]+.587*p[i+1]+.114*p[i+2]<t?0:255;
-    p[i]=p[i+1]=p[i+2]=v;
-  }
+  ctx.translate(W,0); ctx.rotate(Math.PI/2);
+  ctx.drawImage(v,0,0,cv.height,W);
+  ctx.setTransform(1,0,0,1,0,0);
+  const d=ctx.getImageData(0,0,W,cv.height), p=d.data;
+  for(let i=0;i<p.length;i+=4) p[i]=p[i+1]=p[i+2]=p[i]<140?0:255;
   ctx.putImageData(d,0,0);
 }
-
-function load(src){
-  img=null; draw();
-  if(!src)return;
-  const i=new Image();
-  i.onload=()=>{
-    try{img=rebuild(i)}catch(e){img=null}
-    draw();
-    say(img?'QR leído correctamente. Ya puedes imprimir.':'No pude leer el QR. Recorta la imagen dejando solo el código y su borde, y cárgala de nuevo. Revisa también que tengas internet.');
-  };
-  i.onerror=()=>say('No se pudo abrir la imagen. Usa un archivo PNG o JPG.');
-  i.src=src;
-}
-
-function select(k){
-  key=k;
-  document.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));
-  $('text').value=get('text_'+k)||'';
-  $('file').value='';
-  load(get('qr_'+k));
-}
-
-$('file').onchange=e=>{
-  const f=e.target.files[0]; if(!f)return;
-  const k=key, url=URL.createObjectURL(f), i=new Image();
-  i.onload=()=>{
-    const s=Math.min(1,1600/Math.max(i.width,i.height)), c=document.createElement('canvas');
-    c.width=i.width*s; c.height=i.height*s;
-    const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height);
-    x.drawImage(i,0,0,c.width,c.height);
-    const data=c.toDataURL('image/png');
-    if(!set('qr_'+k,data))say('No se pudo guardar el QR en este dispositivo.');
-    if(k===key)load(data);
-    URL.revokeObjectURL(url);
-  };
-  i.onerror=()=>say('No se pudo abrir la imagen. Usa un archivo PNG o JPG.');
-  i.src=url;
-};
 
 function escpos(){
   // ESC * de 24 puntos: cada franja se imprime y avanza exactamente 24 puntos
@@ -147,7 +85,7 @@ function escpos(){
   return new Uint8Array(out);
 }
 
-const ready=()=>img||(say('Primero carga la imagen del QR.'),false);
+const ready=()=>$('text').value.trim()||(say('Escribe primero el texto.'),false);
 
 $('raw').onclick=()=>{
   if(!ready())return;
@@ -177,18 +115,16 @@ $('ble').onclick=async()=>{
       const part=d.slice(i,i+100);
       if(chr.properties.write) await chr.writeValueWithResponse(part);
       else await chr.writeValueWithoutResponse(part);
-      await new Promise(r=>setTimeout(r,20));
+      await new Promise(r=>setTimeout(r,10));
     }
     say('Datos enviados a la impresora.');
   }catch(e){say('No se pudo imprimir por Bluetooth directo ('+e.message+'). Prueba con RawBT.')}
 };
 
 $('sys').onclick=()=>{if(ready())window.print()};
-document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>select(b.dataset.k));
-$('text').oninput=()=>{set('text_'+key,$('text').value);draw()};
-$('th').oninput=draw;
-$('width').onchange=$('alto').onchange=()=>select(key);
-select('nu');
+$('text').oninput=()=>{try{localStorage.setItem('llave',$('text').value)}catch(e){}draw()};
+$('size').oninput=$('width').onchange=draw;
+draw();
 </script>
 </body>
 </html>
