@@ -42,7 +42,26 @@ canvas{width:100%;display:block;image-rendering:pixelated}
 <button id="sys">Imprimir desde el sistema</button>
 <p id="msg" role="status"></p>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script>
+// Lee el QR de la imagen y lo redibuja en blanco y negro
+function rebuild(image){
+  for(const max of [1000,700,1600,500]){
+    const s=max/Math.max(image.width,image.height), c=document.createElement('canvas');
+    c.width=Math.round(image.width*s); c.height=Math.round(image.height*s);
+    const x=c.getContext('2d'); x.drawImage(image,0,0,c.width,c.height);
+    const r=jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:'attemptBoth'});
+    if(!r||!r.binaryData.length)continue;
+    const q=qrcode(0,'M'); q.addData(String.fromCharCode(...r.binaryData),'Byte'); q.make();
+    const n=q.getModuleCount(), cell=Math.max(1,Math.floor(360/(n+8)));
+    c.width=c.height=(n+8)*cell;
+    x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.fillStyle='#000';
+    for(let a=0;a<n;a++)for(let b=0;b<n;b++) if(q.isDark(a,b)) x.fillRect((b+4)*cell,(a+4)*cell,cell,cell);
+    return c;
+  }
+  return null;
+}
 const $=id=>document.getElementById(id), cv=$('cv'), ctx=cv.getContext('2d');
 let key='nu', img=null, chr=null;
 const say=t=>$('msg').textContent=t;
@@ -51,13 +70,13 @@ const set=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return fals
 const title=()=>key==='nu'?'Paga con Nu':'Paga con Nequi';
 
 function draw(){
-  const W=+$('width').value, pad=16, qw=W-pad*2;
-  const h=img?Math.round(img.height*qw/img.width):200;
+  const W=+$('width').value, qw=img?img.width:0;
+  const h=img?img.height:200;
   cv.width=W; cv.height=h+130;
   ctx.fillStyle='#fff'; ctx.fillRect(0,0,W,cv.height);
   ctx.fillStyle='#000'; ctx.textAlign='center';
   ctx.font='bold 36px sans-serif'; ctx.fillText(title(),W/2,44);
-  if(img){ctx.imageSmoothingEnabled=false; ctx.drawImage(img,pad,64,qw,h)}
+  if(img){ctx.imageSmoothingEnabled=false; ctx.drawImage(img,Math.floor((W-qw)/2),64)}
   else{ctx.font='24px sans-serif'; ctx.fillText('Carga tu QR',W/2,170)}
   ctx.font='28px sans-serif'; ctx.fillText($('text').value,W/2,h+110,W-20);
   const d=ctx.getImageData(0,0,W,cv.height), p=d.data, t=+$('th').value;
@@ -72,7 +91,11 @@ function load(src){
   img=null; draw();
   if(!src)return;
   const i=new Image();
-  i.onload=()=>{img=i;draw()};
+  i.onload=()=>{
+    try{img=rebuild(i)}catch(e){img=null}
+    draw();
+    say(img?'QR leído correctamente. Ya puedes imprimir.':'No pude leer el QR. Recorta la imagen dejando solo el código y su borde, y cárgala de nuevo. Revisa también que tengas internet.');
+  };
   i.onerror=()=>say('No se pudo abrir la imagen. Usa un archivo PNG o JPG.');
   i.src=src;
 }
@@ -89,12 +112,12 @@ $('file').onchange=e=>{
   const f=e.target.files[0]; if(!f)return;
   const k=key, url=URL.createObjectURL(f), i=new Image();
   i.onload=()=>{
-    const s=Math.min(1,1000/Math.max(i.width,i.height)), c=document.createElement('canvas');
+    const s=Math.min(1,1600/Math.max(i.width,i.height)), c=document.createElement('canvas');
     c.width=i.width*s; c.height=i.height*s;
     const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height);
     x.drawImage(i,0,0,c.width,c.height);
     const data=c.toDataURL('image/png');
-    say(set('qr_'+k,data)?'QR guardado en este dispositivo.':'QR cargado, pero no se pudo guardar.');
+    if(!set('qr_'+k,data))say('No se pudo guardar el QR en este dispositivo.');
     if(k===key)load(data);
     URL.revokeObjectURL(url);
   };
@@ -147,7 +170,8 @@ $('ble').onclick=async()=>{
     for(let i=0;i<d.length;i+=100){
       const part=d.slice(i,i+100);
       if(chr.properties.write) await chr.writeValueWithResponse(part);
-      else{await chr.writeValueWithoutResponse(part);await new Promise(r=>setTimeout(r,20))}
+      else await chr.writeValueWithoutResponse(part);
+      await new Promise(r=>setTimeout(r,30));
     }
     say('Datos enviados a la impresora.');
   }catch(e){say('No se pudo imprimir por Bluetooth directo ('+e.message+'). Prueba con RawBT.')}
